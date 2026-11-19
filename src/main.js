@@ -13,6 +13,7 @@ const core = new Core({
     example: "locobas",
     exampleFilter: "",
     fileName: "",
+    implementation: "",
     input: "",
     standaloneTerminal: false,
     outputConsole: false,

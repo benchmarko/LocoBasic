@@ -102,6 +102,8 @@ export declare class UI implements IUI {
     private onLabelRemoveButtonClick;
     private onBasicTextChange;
     private getExampleScript;
+    private setImplementationSelectOptions;
+    private onImplementationSelectChange;
     private onExampleSelectChange;
     private setExampleSelectOptions;
     private getExampleMap;

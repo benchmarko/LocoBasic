@@ -3396,15 +3396,26 @@ ${workerFnString}
           this.setExampleMap(exampleMap);
         };
         this.addItem = (key, input) => {
-          let inputString = typeof input !== "string" ? Core.fnHereDoc(input) : input;
-          inputString = inputString.replace(/^\n/, "").replace(/\n$/, "");
           if (!key) {
             console.warn("addItem: no key!");
             key = "unknown";
           }
           const example = this.getExample(key);
           if (example) {
-            example.script = inputString;
+            if (typeof input === "object") {
+              const implementations = input.implementations.map((implementation) => ({
+                id: implementation.id,
+                title: implementation.title,
+                script: this.prepareInput(implementation.source)
+              }));
+              const requestedImplementation = this.config.implementation;
+              const selectedImplementation = Core.getImplementation(implementations, requestedImplementation || input.defaultImplementation);
+              example.implementations = implementations;
+              example.implementation = selectedImplementation.id;
+              example.script = selectedImplementation.script;
+            } else {
+              example.script = this.prepareInput(input);
+            }
           }
         };
         this.defaultConfig = defaultConfig;
@@ -3510,6 +3521,17 @@ ${workerFnString}
       }
       static fnHereDoc(fn) {
         return String(fn).replace(/^[^/]+\/\*\S*/, "").replace(/\*\/[^/]+$/, "");
+      }
+      prepareInput(input) {
+        const inputString = typeof input !== "string" ? Core.fnHereDoc(input) : input;
+        return inputString.replace(/^\n/, "").replace(/\n$/, "");
+      }
+      static getImplementation(implementations, defaultId) {
+        const implementation = defaultId ? implementations.find((item) => item.id === defaultId) : implementations[0];
+        if (!implementation) {
+          throw new Error("addItem: no implementations supplied or default implementation not found");
+        }
+        return implementation;
       }
       parseArgs(args, config) {
         for (const arg of args) {
@@ -4014,6 +4036,7 @@ node dist/locobasic.js example=testpage action=compile | node
       example: "locobas",
       exampleFilter: "",
       fileName: "",
+      implementation: "",
       input: "",
       standaloneTerminal: false,
       outputConsole: false,

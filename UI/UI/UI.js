@@ -34,6 +34,7 @@ function initHtmlElements() {
         exampleSearchClearButton: doc.getElementById("exampleSearchClearButton"),
         exampleSearchInput: doc.getElementById("exampleSearchInput"),
         exampleSelect: doc.getElementById("exampleSelect"),
+        implementationSelect: doc.getElementById("implementationSelect"),
         executeButton: doc.getElementById("executeButton"),
         exportSvgButton: doc.getElementById("exportSvgButton"),
         frameInput: window.document.getElementById("frameInput"),
@@ -513,6 +514,24 @@ export class UI {
                 }
             }
         };
+        this.onImplementationSelectChange = (event) => {
+            const implementationSelect = event.target;
+            const example = this.getCore().getExample(this.getCore().getConfigMap().example);
+            const implementationId = implementationSelect.value;
+            const implementation = example?.implementations?.find((item) => item.id === implementationId);
+            if (!example || !implementation) {
+                console.warn("onImplementationSelectChange: implementation not found:", implementationId);
+                return;
+            }
+            const currentImplementation = example.implementations?.find((item) => item.id === example.implementation);
+            if (currentImplementation) {
+                currentImplementation.script = this.getBasicCm().getValue();
+            }
+            example.implementation = implementation.id;
+            example.script = implementation.script;
+            this.updateConfigParameter("implementation", implementation.id);
+            this.getBasicCm().setValue(implementation.script);
+        };
         this.onExampleSelectChange = async (event) => {
             const exampleSelect = event.target;
             const exampleName = exampleSelect.value;
@@ -526,6 +545,7 @@ export class UI {
             if (example) {
                 this.updateConfigParameter("example", exampleName);
                 const script = await this.getExampleScript(example);
+                this.setImplementationSelectOptions(example);
                 this.getBasicCm().setValue(script);
             }
             else {
@@ -948,6 +968,20 @@ export class UI {
         }
         return example.script || "";
     }
+    setImplementationSelectOptions(example) {
+        const implementationSelect = this.htmlElements.implementationSelect;
+        implementationSelect.options.length = 0;
+        const implementations = example.implementations || [];
+        for (const implementation of implementations) {
+            const option = window.document.createElement("option");
+            option.value = implementation.id;
+            option.text = implementation.title;
+            option.title = implementation.title;
+            option.selected = implementation.id === example.implementation;
+            implementationSelect.add(option);
+        }
+        implementationSelect.disabled = implementations.length === 0;
+    }
     setExampleSelectOptions(exampleMap, exampleKey, searchTerm) {
         const maxTitleLength = 160;
         const maxTextLength = 60; // (32 visible?)
@@ -1205,6 +1239,7 @@ export class UI {
                 databaseSelect: this.onDatabaseSelectChange,
                 exampleSelect: this.onExampleSelectChange,
                 frameInput: this.onFrameInputChange,
+                implementationSelect: this.onImplementationSelectChange,
                 outputConsoleInput: this.onOutputConsoleInputChange,
                 showOutputInput: this.onShowOutputInputChange,
                 showBasicInput: this.onShowBasicInputChange,

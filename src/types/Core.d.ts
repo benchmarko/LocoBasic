@@ -1,4 +1,4 @@
-import type { CompileResultType, ConfigEntryType, ConfigType, DatabaseMapType, DatabaseType, ExampleMapType, ExampleType, ICore, NodeWorkerFnType } from "./Interfaces";
+import type { AddItemInputType, CompileResultType, ConfigEntryType, ConfigType, DatabaseMapType, DatabaseType, ExampleMapType, ExampleType, ICore, NodeWorkerFnType } from "./Interfaces";
 import { Semantics } from "./Semantics";
 export declare class Core implements ICore {
     private readonly defaultConfig;
@@ -21,7 +21,9 @@ export declare class Core implements ICore {
     getSemantics(): Semantics;
     private static fnHereDoc;
     addIndex: (dir: string, input: Record<string, ExampleType[]> | (() => void)) => void;
-    addItem: (key: string, input: string | (() => void)) => void;
+    addItem: (key: string, input: string | (() => void) | AddItemInputType) => void;
+    private prepareInput;
+    private static getImplementation;
     parseArgs(args: string[], config: Record<string, ConfigEntryType>): Record<string, ConfigEntryType>;
     createStandaloneScript(workerFn: NodeWorkerFnType, compiledScript: string, usedInstr: string[], regexPrefix?: string, isTerminal?: boolean): string;
 }
