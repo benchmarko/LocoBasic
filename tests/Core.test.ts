@@ -16,6 +16,7 @@ function createCore(syntax: ConfigType["syntax"]) {
         example: "",
         exampleFilter: "",
         fileName: "",
+        implementation: "",
         input: "",
         standaloneTerminal: false,
         showBasic: true,
@@ -35,6 +36,29 @@ describe("Core syntax target", () => {
 
         expect(result.compiledScript).toContain("if (");
         expect(result.messages).toEqual([]);
+    });
+
+    describe("Core implementations", () => {
+        it("selects the URL-requested implementation", () => {
+            const core = createCore("loco20");
+            core.initDatabaseMap();
+            core.setExampleMap({
+                test: { key: "test", title: "Test", meta: "" }
+            });
+            core.getConfigMap().implementation = "compact";
+
+            core.addItem("test", {
+                defaultImplementation: "extended",
+                implementations: [
+                    { id: "extended", title: "Extended", source: "10 PRINT \"extended\"" },
+                    { id: "compact", title: "Compact", source: "10 PRINT \"compact\"" }
+                ]
+            });
+
+            const example = core.getExample("test");
+            expect(example.implementation).toBe("compact");
+            expect(example.script).toBe('10 PRINT "compact"');
+        });
     });
 
     it("reports multi-line IF as invalid Locomotive BASIC syntax", () => {

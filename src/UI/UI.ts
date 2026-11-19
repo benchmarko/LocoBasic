@@ -1,5 +1,5 @@
 import type { CommandActions, Editor } from "codemirror";
-import type { ConfigEntryType, DatabaseMapType, DatabaseType, ExampleMapType, ExampleType, ICore, IUI, NodeWorkerFnType } from "../Interfaces";
+import type { ConfigEntryType, DatabaseMapType, DatabaseType, ExampleImplementationType, ExampleMapType, ExampleType, ICore, IUI, NodeWorkerFnType } from "../Interfaces";
 import { SearchHandler } from "./SearchHandler";
 import { LocoBasicMode } from "./LocoBasicMode";
 import { VmMain } from "./VmMain";
@@ -50,6 +50,7 @@ function initHtmlElements() {
         exampleSearchClearButton: doc.getElementById("exampleSearchClearButton") as HTMLButtonElement,
         exampleSearchInput: doc.getElementById("exampleSearchInput") as HTMLInputElement,
         exampleSelect: doc.getElementById("exampleSelect") as HTMLSelectElement,
+        implementationSelect: doc.getElementById("implementationSelect") as HTMLSelectElement,
         executeButton: doc.getElementById("executeButton") as HTMLButtonElement,
         exportSvgButton: doc.getElementById("exportSvgButton") as HTMLButtonElement,
         frameInput: window.document.getElementById("frameInput") as HTMLInputElement,
@@ -1031,6 +1032,41 @@ export class UI implements IUI {
         return example.script || "";
     }
 
+    private setImplementationSelectOptions(example: ExampleType): void {
+        const implementationSelect = this.htmlElements.implementationSelect;
+        implementationSelect.options.length = 0;
+        const implementations = example.implementations || [];
+        for (const implementation of implementations) {
+            const option = window.document.createElement("option");
+            option.value = implementation.id;
+            option.text = implementation.title;
+            option.title = implementation.title;
+            option.selected = implementation.id === example.implementation;
+            implementationSelect.add(option);
+        }
+        implementationSelect.disabled = implementations.length === 0;
+    }
+
+    private onImplementationSelectChange = (event: Event): void => {
+        const implementationSelect = event.target as HTMLSelectElement;
+        const example = this.getCore().getExample(this.getCore().getConfigMap().example);
+        const implementationId = implementationSelect.value;
+        const implementation = example?.implementations?.find((item: ExampleImplementationType) => item.id === implementationId);
+        if (!example || !implementation) {
+            console.warn("onImplementationSelectChange: implementation not found:", implementationId);
+            return;
+        }
+
+        const currentImplementation = example.implementations?.find((item: ExampleImplementationType) => item.id === example.implementation);
+        if (currentImplementation) {
+            currentImplementation.script = this.getBasicCm().getValue();
+        }
+        example.implementation = implementation.id;
+        example.script = implementation.script;
+        this.updateConfigParameter("implementation", implementation.id);
+        this.getBasicCm().setValue(implementation.script);
+    };
+
     private onExampleSelectChange = async (event: Event): Promise<void> => { // bound this
         const exampleSelect = event.target as HTMLSelectElement;
         const exampleName = exampleSelect.value;
@@ -1049,6 +1085,7 @@ export class UI implements IUI {
             this.updateConfigParameter("example", exampleName);
 
             const script = await this.getExampleScript(example);
+            this.setImplementationSelectOptions(example);
             this.getBasicCm().setValue(script);
         } else {
             console.warn("onExampleSelectChange: example not found:", exampleName);
@@ -1410,6 +1447,7 @@ export class UI implements IUI {
                 databaseSelect: this.onDatabaseSelectChange,
                 exampleSelect: this.onExampleSelectChange,
                 frameInput: this.onFrameInputChange,
+                implementationSelect: this.onImplementationSelectChange,
                 outputConsoleInput: this.onOutputConsoleInputChange,
                 showOutputInput: this.onShowOutputInputChange,
                 showBasicInput: this.onShowBasicInputChange,

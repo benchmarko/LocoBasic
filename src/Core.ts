@@ -1,4 +1,4 @@
-import type { CompileResultType, ConfigEntryType, ConfigType, DatabaseMapType, DatabaseType, ExampleMapType, ExampleType, ICore, NodeWorkerFnType } from "./Interfaces";
+import type { AddItemInputType, CompileResultType, ConfigEntryType, ConfigType, DatabaseMapType, DatabaseType, ExampleImplementationType, ExampleMapType, ExampleType, ICore, NodeWorkerFnType } from "./Interfaces";
 import { Parser } from "./Parser";
 import { arithmetic } from "./arithmetic";
 import { Semantics } from "./Semantics";
@@ -159,10 +159,7 @@ export class Core implements ICore {
         this.setExampleMap(exampleMap);
     };
 
-    public addItem = (key: string, input: string | (() => void)): void => { // need property function because we need bound "this"
-        let inputString = typeof input !== "string" ? Core.fnHereDoc(input) : input;
-        inputString = inputString.replace(/^\n/, "").replace(/\n$/, ""); // remove preceding and trailing newlines
-
+    public addItem = (key: string, input: string | (() => void) | AddItemInputType): void => { // need property function because we need bound "this"
         if (!key) { // maybe ""
             console.warn("addItem: no key!");
             key = "unknown";
@@ -170,9 +167,35 @@ export class Core implements ICore {
 
         const example = this.getExample(key);
         if (example) {
-            example.script = inputString;
+            if (typeof input === "object") {
+                const implementations = input.implementations.map((implementation): ExampleImplementationType => ({
+                    id: implementation.id,
+                    title: implementation.title,
+                    script: this.prepareInput(implementation.source)
+                }));
+                const requestedImplementation = this.config.implementation;
+                const selectedImplementation = Core.getImplementation(implementations, requestedImplementation || input.defaultImplementation);
+                example.implementations = implementations;
+                example.implementation = selectedImplementation.id;
+                example.script = selectedImplementation.script;
+            } else {
+                example.script = this.prepareInput(input);
+            }
         }
     };
+
+    private prepareInput(input: string | (() => void)): string {
+        const inputString = typeof input !== "string" ? Core.fnHereDoc(input) : input;
+        return inputString.replace(/^\n/, "").replace(/\n$/, "");
+    }
+
+    private static getImplementation(implementations: ExampleImplementationType[], defaultId?: string): ExampleImplementationType {
+        const implementation = defaultId ? implementations.find((item) => item.id === defaultId) : implementations[0];
+        if (!implementation) {
+            throw new Error("addItem: no implementations supplied or default implementation not found");
+        }
+        return implementation;
+    }
 
     public parseArgs(args: string[], config: Record<string, ConfigEntryType>): Record<string, ConfigEntryType> {
         for (const arg of args) {

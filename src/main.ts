@@ -1,11 +1,11 @@
-import type { ExampleType, ICore, IUI } from "./Interfaces";
+import type { AddItemInputType, ExampleType, ICore, IUI } from "./Interfaces";
 import { Core } from "./Core";
 import { NodeParts } from "./NodeParts";
 
 interface WindowProperties {
     cpcBasic: {
         addIndex: (dir: string, input: Record<string, ExampleType[]> | (() => void)) => void,
-        addItem: (key: string, input: string | (() => void)) => void
+        addItem: (key: string, input: string | (() => void) | AddItemInputType) => void
     };
     locobasicUI: {
         UI: {
@@ -30,6 +30,7 @@ const core: ICore = new Core({
     example: "locobas",
     exampleFilter: "",
     fileName: "",
+    implementation: "",
     input: "",
     standaloneTerminal: false,
     outputConsole: false,
@@ -46,7 +47,7 @@ if (typeof window !== "undefined") {
         const ui = new UI();
         window.cpcBasic = {
             addIndex: core.addIndex,
-            addItem: (key: string, input: string | (() => void)) => {
+            addItem: (key: string, input: string | (() => void) | AddItemInputType) => {
                 if (!key) { // maybe ""
                     key = ui.getCurrentDataKey();
                 }

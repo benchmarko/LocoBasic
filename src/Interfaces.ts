@@ -5,9 +5,28 @@ export interface ExampleType {
     title: string;
     meta: string; // D=data
     script?: string;
+    implementations?: ExampleImplementationType[];
+    implementation?: string;
 }
 
 export type ExampleMapType = Record<string, ExampleType>;
+
+export type ExampleImplementationType = {
+    id: string;
+    title: string;
+    script: string;
+};
+
+export type ExampleImplementationInputType = {
+    id: string;
+    title: string;
+    source: string | (() => void);
+};
+
+export type AddItemInputType = {
+    defaultImplementation?: string;
+    implementations: ExampleImplementationInputType[];
+};
 
 export interface DatabaseType {
     key: string;
@@ -28,6 +47,7 @@ export type ConfigType = {
     debug: number;
     syntax: "loco11" | "loco20";
     example: string;
+    implementation: string;
     exampleFilter: string;
     fileName: string;
     input: string;
@@ -221,7 +241,7 @@ export interface ICore {
     getSemantics(): ISemantics;
     compileScript(script: string): CompileResultType;
     addIndex: (dir: string, input: Record<string, ExampleType[]> | (() => void)) => void;
-    addItem(key: string, input: string | (() => void)): void;
+    addItem(key: string, input: string | (() => void) | AddItemInputType): void;
     parseArgs(args: string[], config: Record<string, ConfigEntryType>): void;
     createStandaloneScript(workerFn: NodeWorkerFnType, compiledScript: string, usedInstr: string[], regexPrefix?: string, isTerminal?: boolean): string;
 }

@@ -900,12 +900,33 @@ Consequences:
 - example=locobas -- Selected example in the current **database**
 - exampleFilter= -- Example filter value for the search field (Browser)
 - fileName= -- Specify a BASIC file (nodeJS)
+- implementation= -- Selected named implementation for an example with multiple implementations
 - syntax=loco20 -- Syntax target: loco11 (Locomotive Basic 1.1) or loco20 (with Locomotive BASIC 2 Plus extensions)
 - input= -- Specify a BASIC string (nodeJS)
 - outputConsole=false -- Redirect output to the Browser Devtools console
 - showBasic=true -- Show the BASIC editor (Browser)
 - showCompiled=false -- Show the JavaScript editor (Browser)
 - showOutput=true -- Show the output box (Browser)
+
+### Multiple implementations
+
+An example can provide multiple named implementations while retaining one catalog entry:
+
+```js
+cpcBasic.addItem("", {
+    defaultImplementation: "extended",
+    implementations: [
+        { id: "extended", title: "Extended", source: function () { /*
+10 PRINT "Extended"
+*/ } },
+        { id: "compact", title: "Compact", source: function () { /*
+10 PRINT "Compact"
+*/ } }
+    ]
+});
+```
+
+The implementation picker is shown in the BASIC toolbar. The `implementation` URL parameter can select one directly, for example `?example=testpimp&implementation=compact`.
 
 ---
 

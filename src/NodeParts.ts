@@ -1,4 +1,4 @@
-import type { DatabaseType, ExampleType, ICore, MessageFromWorker, NodeWorkerFnType, NodeWorkerType } from "./Interfaces";
+import type { AddItemInputType, DatabaseType, ExampleType, ICore, MessageFromWorker, NodeWorkerFnType, NodeWorkerType } from "./Interfaces";
 import { NodeVmMain } from "./NodeVmMain";
 import { VmMessageHandlerCallbacks } from "./VmMessageHandler";
 
@@ -314,7 +314,7 @@ export class NodeParts {
             const jsFile = await this.loadScript(scriptName);
             const fnScript = new Function("cpcBasic", jsFile);
             fnScript({
-                addItem: (key: string, input: string | (() => void)) => {
+                addItem: (key: string, input: string | (() => void) | AddItemInputType) => {
                     if (!key) { // maybe ""
                         key = example.key;
                     }

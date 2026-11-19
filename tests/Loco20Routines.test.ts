@@ -19,6 +19,7 @@ function createCore(syntax: ConfigType["syntax"] = "loco20") {
         example: "",
         exampleFilter: "",
         fileName: "",
+        implementation: "",
         input: "",
         standaloneTerminal: false,
         showBasic: true,

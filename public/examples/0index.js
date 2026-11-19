@@ -324,6 +324,10 @@ cpcBasic.addIndex("./examples", {
 			"title": "Test Page Graphics"
 		},
 		{
+			"key": "testpimp",
+			"title": "Test Program Implementations"
+		},
+		{
 			"key": "testpns",
 			"title": "Test Page Not Supported"
 		},

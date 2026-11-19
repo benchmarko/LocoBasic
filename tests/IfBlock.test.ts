@@ -16,6 +16,7 @@ function createCore() {
 		example: "",
 		exampleFilter: "",
 		fileName: "",
+		implementation: "",
 		input: "",
 		standaloneTerminal: false,
 		showBasic: true,
