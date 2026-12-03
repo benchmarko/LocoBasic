@@ -1,7 +1,7 @@
-import type { Mode, StringStream } from 'codemirror';
+import { StreamLanguage, type StreamParser, type StringStream } from '@codemirror/language';
 import type { ConfigType } from '../Interfaces';
 
-// Codemirror Mode defining syntax highlighting for Loco-BASIC 
+// CodeMirror 6 legacy stream parser defining syntax highlighting for Loco-BASIC 
 
 interface State {
     tokenize: ((stream: StringStream, state: State) => string | null) | null;
@@ -9,7 +9,7 @@ interface State {
 
 // eslint-disable-next-line @typescript-eslint/no-extraneous-class
 export class LocoBasicMode {
-    public static getMode(syntax: ConfigType["syntax"] = "loco20"): Mode<State> {
+    public static getMode(syntax: ConfigType["syntax"] = "loco20"): StreamParser<State> {
         function words(array: string[]) {
             const keys: Record<string, boolean> = {};
             for (let i = 0; i < array.length; i += 1) {
@@ -49,7 +49,7 @@ export class LocoBasicMode {
 
         function tokenBase(stream: StringStream, state: State) {
             const ch = stream.next();
-            if (ch === null) {
+            if (ch === null || ch === undefined) {
                 return null;
             }
 
@@ -123,6 +123,10 @@ export class LocoBasicMode {
                 const style = (state.tokenize || tokenBase)(stream, state);
                 return style;
             }
-        } as Mode<State>;
+        };
+    }
+
+    public static getLanguage(syntax: ConfigType["syntax"] = "loco20") {
+        return StreamLanguage.define(LocoBasicMode.getMode(syntax));
     }
 }

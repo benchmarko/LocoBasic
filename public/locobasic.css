@@ -75,9 +75,16 @@ body {
   right: 0;
 }
 
-.CodeMirror {
+#basicEditor, #compiledEditor {
   border: 1px solid grey;
   resize: horizontal;
+  overflow: auto;
+  height: 300px;
+}
+
+.cm-editor {
+  height: 100%;
+  background-color: #ffffff;
 }
 
 #exampleSelect {

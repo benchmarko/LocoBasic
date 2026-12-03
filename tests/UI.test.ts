@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { UI } from '../src/UI/UI';
 import { LocoBasicMode } from '../src/UI/LocoBasicMode';
-import type { StringStream } from 'codemirror';
+import type { StringStream } from '@codemirror/language';
 import type { ConfigType } from '../src/Interfaces';
 //import path from 'path';
 

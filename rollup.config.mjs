@@ -1,5 +1,6 @@
 // rollup.config.js
 import esbuild from "rollup-plugin-esbuild";
+import nodeResolve from "@rollup/plugin-node-resolve";
 
 export default [
   {
@@ -31,6 +32,7 @@ export default [
     name: "locobasicUI"
   },
   plugins: [
+    nodeResolve(),
     esbuild({
       include: /src\/.*\.ts$/,
       target: "es2020",

@@ -1,5 +1,7 @@
-import type { CommandActions, Editor } from "codemirror";
+import type { Extension } from "@codemirror/state";
+import { javascript } from "@codemirror/lang-javascript";
 import type { ConfigEntryType, DatabaseMapType, DatabaseType, ExampleImplementationType, ExampleMapType, ExampleType, ICore, IUI, NodeWorkerFnType } from "../Interfaces";
+import { Editor } from "./Editor";
 import { SearchHandler } from "./SearchHandler";
 import { LocoBasicMode } from "./LocoBasicMode";
 import { VmMain } from "./VmMain";
@@ -8,9 +10,6 @@ declare global {
     interface Window {
         locoVmWorker: NodeWorkerFnType
     }
-}
-interface CommandActionsWithFind extends CommandActions {
-    find: () => void
 }
 interface UserKeyType {
     code: number;
@@ -122,24 +121,16 @@ export class UI implements IUI {
         this.htmlElements = initHtmlElements();
     }
 
-    private isCodeMirrorSetValue(args: unknown[]): boolean {
-        // CodeMirror passes change metadata in args[1][0].origin
-        // "setValue" indicates programmatic change (not user input)
-        const changeMetadata = (args?.[1] as unknown[])?.[0] as Record<string, unknown> | undefined;
-        return changeMetadata?.origin === "setValue";
-    }
-
     private debounce<T extends (...args: unknown[]) => void | Promise<void>>(
         func: T,
-        getDelay: () => number
+        getDelay: (...args: Parameters<T>) => number
     ): (...args: Parameters<T>) => void {
         let timeoutId: ReturnType<typeof setTimeout>;
         return (...args: Parameters<T>) => {
-            // Use immediate delay (0ms) for programmatic changes, normal delay for user input
-            const delay = this.isCodeMirrorSetValue(args as unknown[]) ? 0 : getDelay();
+            const delay = getDelay(...args);
             clearTimeout(timeoutId);
             timeoutId = setTimeout(() => {
-                func(...args);
+                void func(...args);
             }, delay);
         };
     }
@@ -1354,16 +1345,25 @@ export class UI implements IUI {
 
     private initializeEditor(
         editorElement: HTMLDivElement,
-        mode: string,
+        language: Extension,
         changeHandler: () => void,
         debounceDelay: number
     ): Editor {
-        const editor = window.CodeMirror(editorElement, {
-            lineNumbers: true,
-            mode,
+        return new Editor({
+            parent: editorElement,
+            language,
+            // Use immediate delay (0ms) for programmatic changes, normal delay for user input
+            onChange: this.debounce(changeHandler as (isProgrammatic: unknown) => void, (isProgrammatic) => isProgrammatic ? 0 : debounceDelay),
+            onFind: this.onFindShortcut // Ctrl-f / Cmd-f
         });
-        editor.on("changes", this.debounce(changeHandler, () => debounceDelay)); // changeHandler.bind(this)
-        return editor;
+    }
+
+    private onFindShortcut = (): void => { // bound this
+        if (this.htmlElements.basicSearchPopover.hidden) {
+            this.htmlElements.basicSearchButton.dispatchEvent(new Event("click"));
+        } else {
+            this.htmlElements.basicSearchNextButton.dispatchEvent(new Event("click"));
+        }
     }
 
     private syncInputState(input: HTMLInputElement, configValue: boolean): void {
@@ -1507,42 +1507,21 @@ export class UI implements IUI {
         });
 
         // Initialize CodeMirror editors
-        const WinCodeMirror = window.CodeMirror;
-        if (WinCodeMirror) {
-            const getModeFn = () => LocoBasicMode.getMode(config.syntax);
-            WinCodeMirror.defineMode("lbasic", getModeFn);
+        this.basicCm = this.initializeEditor(this.htmlElements.basicEditor, LocoBasicMode.getLanguage(config.syntax), this.onBasicTextChange, config.debounceCompile);
+        this.compiledCm = this.initializeEditor(this.htmlElements.compiledEditor, javascript(), this.onCompiledTextChange, config.debounceExecute);
 
-            this.basicCm = this.initializeEditor(this.htmlElements.basicEditor, "lbasic", this.onBasicTextChange, config.debounceCompile);
-            this.compiledCm = this.initializeEditor(this.htmlElements.compiledEditor, "javascript", this.onCompiledTextChange, config.debounceExecute);
-
-            // Initialize SearchHandler instances for both editors
-            if (this.basicCm) {
-                this.basicSearchHandler = new SearchHandler(
-                    this.basicCm,
-                    this.htmlElements.basicSearchInput,
-                    this.htmlElements.basicReplaceInput,
-                    this.isMobile
-                );
-            }
-
-            if (this.compiledCm) {
-                this.compiledSearchHandler = new SearchHandler(
-                    this.compiledCm,
-                    this.htmlElements.compiledSearchInput,
-                    this.htmlElements.compiledReplaceInput,
-                    this.isMobile
-                );
-            }
-
-            (WinCodeMirror.commands as CommandActionsWithFind).find = () => { // Ctrl-f / Cmd-f
-                if (this.htmlElements.basicSearchPopover.hidden) {
-                    this.htmlElements.basicSearchButton.dispatchEvent(new Event("click"));
-                } else {
-                    this.htmlElements.basicSearchNextButton.dispatchEvent(new Event("click"));
-                }
-            };
-            // find, findNext, findPrev, clearSearch, replace, replaceAll
-        }
+        this.basicSearchHandler = new SearchHandler(
+            this.basicCm,
+            this.htmlElements.basicSearchInput,
+            this.htmlElements.basicReplaceInput,
+            this.isMobile
+        );
+        this.compiledSearchHandler = new SearchHandler(
+            this.compiledCm,
+            this.htmlElements.compiledSearchInput,
+            this.htmlElements.compiledReplaceInput,
+            this.isMobile
+        );
 
         // Handle browser navigation (popstate)
         window.addEventListener("popstate", (event: PopStateEvent) => {
