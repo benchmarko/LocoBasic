@@ -9,8 +9,6 @@ export declare class UI implements IUI {
     private vmMain?;
     private basicCm?;
     private compiledCm?;
-    private basicSearchHandler?;
-    private compiledSearchHandler?;
     private compiledMessages;
     private compiledSource;
     private initialUserAction;
@@ -23,10 +21,8 @@ export declare class UI implements IUI {
     private geolocationPromiseRejecter?;
     private htmlElements;
     private openedPopover?;
-    private isMobile;
     private keyMap;
     constructor();
-    private isCodeMirrorSetValue;
     private debounce;
     private static asyncDelay;
     private getCore;
@@ -77,19 +73,6 @@ export declare class UI implements IUI {
     private onConvertButtonClick;
     private onBasicSearchButtonClick;
     private onCompiledSearchButtonClick;
-    private onBasicReplaceButtonClick;
-    private onBasicReplaceAllButtonClick;
-    private onCompiledReplaceButtonClick;
-    private onCompiledReplaceAllButtonClick;
-    private onBasicSearchNextButtonClick;
-    private onBasicSearchPrevButtonClick;
-    private onCompiledSearchNextButtonClick;
-    private onCompiledSearchPrevButtonClick;
-    private onBasicSearchInputChange;
-    private setDelayedFocus;
-    private onBasicSearchInputKeydown;
-    private onCompiledSearchInputChange;
-    private onCompiledSearchInputKeydown;
     private onExampleSearchInputInput;
     private onExampleSearchInputKeydown;
     private onExampleSelectKeydown;
@@ -126,7 +109,6 @@ export declare class UI implements IUI {
     private getLocoVmWorker;
     createWebWorker(): Promise<Worker>;
     private createMessageHandlerCallbacks;
-    private static isMobile;
     onWindowLoadContinue(core: ICore, locoVmWorkerName: string): void;
     testGetMethods: () => {
         parseUserKeys: typeof UI.parseUserKeys;

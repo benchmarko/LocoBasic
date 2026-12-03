@@ -1,3 +1,4 @@
+import { StreamLanguage } from '@codemirror/language';
 // eslint-disable-next-line @typescript-eslint/no-extraneous-class
 export class LocoBasicMode {
     static getMode(syntax = "loco20") {
@@ -35,7 +36,7 @@ export class LocoBasicMode {
         }
         function tokenBase(stream, state) {
             const ch = stream.next();
-            if (ch === null) {
+            if (ch === null || ch === undefined) {
                 return null;
             }
             if (ch === ":" || ch === ";") { // ; e.g. in print
@@ -99,6 +100,9 @@ export class LocoBasicMode {
                 return style;
             }
         };
+    }
+    static getLanguage(syntax = "loco20") {
+        return StreamLanguage.define(LocoBasicMode.getMode(syntax));
     }
 }
 //# sourceMappingURL=LocoBasicMode.js.map

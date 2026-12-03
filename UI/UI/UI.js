@@ -1,4 +1,5 @@
-import { SearchHandler } from "./SearchHandler";
+import { javascript } from "@codemirror/lang-javascript";
+import { Editor } from "./Editor";
 import { LocoBasicMode } from "./LocoBasicMode";
 import { VmMain } from "./VmMain";
 function initHtmlElements() {
@@ -8,25 +9,11 @@ function initHtmlElements() {
         autoExecuteInput: doc.getElementById("autoExecuteInput"),
         basicArea: doc.getElementById("basicArea"),
         basicEditor: doc.getElementById("basicEditor"),
-        basicReplaceButton: window.document.getElementById("basicReplaceButton"),
-        basicReplaceAllButton: window.document.getElementById("basicReplaceAllButton"),
-        basicReplaceInput: doc.getElementById("basicReplaceInput"),
         basicSearchButton: window.document.getElementById("basicSearchButton"),
-        basicSearchInput: doc.getElementById("basicSearchInput"),
-        basicSearchNextButton: window.document.getElementById("basicSearchNextButton"),
-        basicSearchPrevButton: window.document.getElementById("basicSearchPrevButton"),
-        basicSearchPopover: doc.getElementById("basicSearchPopover"),
         compileButton: doc.getElementById("compileButton"),
         compiledArea: doc.getElementById("compiledArea"),
         compiledEditor: doc.getElementById("compiledEditor"),
-        compiledReplaceButton: window.document.getElementById("compiledReplaceButton"),
-        compiledReplaceAllButton: window.document.getElementById("compiledReplaceAllButton"),
-        compiledReplaceInput: doc.getElementById("compiledReplaceInput"),
         compiledSearchButton: window.document.getElementById("compiledSearchButton"),
-        compiledSearchInput: doc.getElementById("compiledSearchInput"),
-        compiledSearchNextButton: window.document.getElementById("compiledSearchNextButton"),
-        compiledSearchPrevButton: window.document.getElementById("compiledSearchPrevButton"),
-        compiledSearchPopover: doc.getElementById("compiledSearchPopover"),
         convertButton: doc.getElementById("convertButton"),
         convertPopover: doc.getElementById("convertPopover"),
         databaseSelect: doc.getElementById("databaseSelect"),
@@ -67,7 +54,6 @@ export class UI {
         this.compiledSource = "";
         this.initialUserAction = false;
         this.locoVmWorkerName = "";
-        this.isMobile = false;
         this.keyMap = {
             "ArrowUp-ArrowUp": "\xf0",
             "ArrowDown-ArrowDown": "\xf1",
@@ -309,112 +295,11 @@ export class UI {
         this.onConvertButtonClick = (_event) => {
             this.togglePopoverHidden(this.htmlElements.convertPopover);
         };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        this.onBasicSearchButtonClick = (_event) => {
-            const basicSearchPopover = this.htmlElements.basicSearchPopover;
-            this.togglePopoverHidden(basicSearchPopover);
-            if (!basicSearchPopover.hidden) {
-                this.htmlElements.basicSearchInput.focus();
-            }
+        this.onBasicSearchButtonClick = () => {
+            this.getBasicCm().toggleSearch();
         };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        this.onCompiledSearchButtonClick = (_event) => {
-            const compiledSearchPopover = this.htmlElements.compiledSearchPopover;
-            this.togglePopoverHidden(compiledSearchPopover);
-            if (!compiledSearchPopover.hidden) {
-                this.htmlElements.compiledSearchInput.focus();
-            }
-        };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        this.onBasicReplaceButtonClick = (_event) => {
-            if (this.basicSearchHandler) {
-                this.basicSearchHandler.replace();
-            }
-        };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        this.onBasicReplaceAllButtonClick = (_event) => {
-            if (this.basicSearchHandler) {
-                this.basicSearchHandler.replaceAll();
-            }
-        };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        this.onCompiledReplaceButtonClick = (_event) => {
-            if (this.compiledSearchHandler) {
-                this.compiledSearchHandler.replace();
-            }
-        };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        this.onCompiledReplaceAllButtonClick = (_event) => {
-            if (this.compiledSearchHandler) {
-                this.compiledSearchHandler.replaceAll();
-            }
-        };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        this.onBasicSearchNextButtonClick = (_event) => {
-            if (this.basicSearchHandler) {
-                this.basicSearchHandler.searchNext();
-            }
-        };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        this.onBasicSearchPrevButtonClick = (_event) => {
-            if (this.basicSearchHandler) {
-                this.basicSearchHandler.searchPrev();
-            }
-        };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        this.onCompiledSearchNextButtonClick = (_event) => {
-            if (this.compiledSearchHandler) {
-                this.compiledSearchHandler.searchNext();
-            }
-        };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        this.onCompiledSearchPrevButtonClick = (_event) => {
-            if (this.compiledSearchHandler) {
-                this.compiledSearchHandler.searchPrev();
-            }
-        };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        this.onBasicSearchInputChange = (_event) => {
-            // Update search as user types (CodeMirror search addon will handle this)
-        };
-        this.onBasicSearchInputKeydown = (event) => {
-            if (event.key === "Enter") {
-                event.preventDefault();
-                // Check if Shift is pressed for previous search
-                if (event.shiftKey) {
-                    this.onBasicSearchPrevButtonClick(event);
-                    this.setDelayedFocus(this.htmlElements.basicSearchPrevButton);
-                }
-                else {
-                    this.onBasicSearchNextButtonClick(event);
-                    this.setDelayedFocus(this.htmlElements.basicSearchNextButton);
-                }
-            }
-            else if (event.key === "f" && (event.metaKey === true || event.ctrlKey === true)) {
-                event.preventDefault();
-                this.onBasicSearchNextButtonClick(event);
-                this.setDelayedFocus(this.htmlElements.basicSearchNextButton);
-            }
-        };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        this.onCompiledSearchInputChange = (_event) => {
-            // Update search as user types
-        };
-        this.onCompiledSearchInputKeydown = (event) => {
-            if (event.key === "Enter") {
-                event.preventDefault();
-                // Check if Shift is pressed for previous search
-                if (event.shiftKey) {
-                    this.onCompiledSearchPrevButtonClick(event);
-                }
-                else {
-                    this.onCompiledSearchNextButtonClick(event);
-                }
-            }
-            else if (event.key === "f" && (event.metaKey === true || event.ctrlKey === true)) {
-                event.preventDefault();
-                this.onCompiledSearchNextButtonClick(event);
-            }
+        this.onCompiledSearchButtonClick = () => {
+            this.getCompiledCm().toggleSearch();
         };
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
         this.onExampleSearchInputInput = async (_event) => {
@@ -614,20 +499,13 @@ export class UI {
         this.fnOnUserKeyClickHandler = (event) => this.onUserKeyClick(event);
         this.htmlElements = initHtmlElements();
     }
-    isCodeMirrorSetValue(args) {
-        // CodeMirror passes change metadata in args[1][0].origin
-        // "setValue" indicates programmatic change (not user input)
-        const changeMetadata = args?.[1]?.[0];
-        return changeMetadata?.origin === "setValue";
-    }
     debounce(func, getDelay) {
         let timeoutId;
         return (...args) => {
-            // Use immediate delay (0ms) for programmatic changes, normal delay for user input
-            const delay = this.isCodeMirrorSetValue(args) ? 0 : getDelay();
+            const delay = getDelay(...args);
             clearTimeout(timeoutId);
             timeoutId = setTimeout(() => {
-                func(...args);
+                void func(...args);
             }, delay);
         };
     }
@@ -922,14 +800,6 @@ export class UI {
             startSpeechButton.dispatchEvent(new Event("click"));
         }
     }
-    setDelayedFocus(element) {
-        if (this.isMobile) {
-            const delay = 100;
-            UI.asyncDelay(() => {
-                element.focus();
-            }, delay);
-        }
-    }
     static addLabels(input) {
         const lineParts = input.split("\n");
         let lastLine = 0;
@@ -1155,13 +1025,13 @@ export class UI {
         }
         return args;
     }
-    initializeEditor(editorElement, mode, changeHandler, debounceDelay) {
-        const editor = window.CodeMirror(editorElement, {
-            lineNumbers: true,
-            mode,
+    initializeEditor(editorElement, language, changeHandler, debounceDelay) {
+        return new Editor({
+            parent: editorElement,
+            language,
+            // Use immediate delay (0ms) for programmatic changes, normal delay for user input
+            onChange: this.debounce(changeHandler, (isProgrammatic) => isProgrammatic ? 0 : debounceDelay)
         });
-        editor.on("changes", this.debounce(changeHandler, () => debounceDelay)); // changeHandler.bind(this)
-        return editor;
     }
     syncInputState(input, configValue) {
         if (input.checked !== configValue) {
@@ -1217,13 +1087,7 @@ export class UI {
         };
         return callbacks;
     }
-    // simple mobile device detection
-    static isMobile() {
-        const regex = /Mobi|Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i;
-        return regex.test(navigator.userAgent);
-    }
     onWindowLoadContinue(core, locoVmWorkerName) {
-        this.isMobile = UI.isMobile();
         this.core = core;
         const config = core.getConfigMap();
         const args = this.parseUri(config);
@@ -1234,8 +1098,6 @@ export class UI {
             change: {
                 autoCompileInput: this.onAutoCompileInputChange,
                 autoExecuteInput: this.onAutoExecuteInputChange,
-                basicSearchInput: this.onBasicSearchInputChange,
-                compiledSearchInput: this.onCompiledSearchInputChange,
                 databaseSelect: this.onDatabaseSelectChange,
                 exampleSelect: this.onExampleSelectChange,
                 frameInput: this.onFrameInputChange,
@@ -1261,16 +1123,8 @@ export class UI {
                 },
                 resetButton: this.onResetButtonClick,
                 convertButton: this.onConvertButtonClick,
-                basicReplaceButton: this.onBasicReplaceButtonClick,
-                basicReplaceAllButton: this.onBasicReplaceAllButtonClick,
                 basicSearchButton: this.onBasicSearchButtonClick,
-                basicSearchNextButton: this.onBasicSearchNextButtonClick,
-                basicSearchPrevButton: this.onBasicSearchPrevButtonClick,
-                compiledReplaceButton: this.onCompiledReplaceButtonClick,
-                compiledReplaceAllButton: this.onCompiledReplaceAllButtonClick,
                 compiledSearchButton: this.onCompiledSearchButtonClick,
-                compiledSearchNextButton: this.onCompiledSearchNextButtonClick,
-                compiledSearchPrevButton: this.onCompiledSearchPrevButtonClick,
                 exampleSearchClearButton: this.onExampleSearchClearButtonClick,
                 labelAddButton: this.onLabelAddButtonClick,
                 labelRemoveButton: this.onLabelRemoveButtonClick,
@@ -1283,8 +1137,6 @@ export class UI {
                 exampleSearchInput: this.debounce((e) => { this.onExampleSearchInputInput(e); }, () => 400),
             },
             keydown: {
-                basicSearchInput: (e) => this.onBasicSearchInputKeydown(e), // handle Enter key
-                compiledSearchInput: (e) => this.onCompiledSearchInputKeydown(e), // handle Enter key
                 exampleSearchInput: (e) => this.onExampleSearchInputKeydown(e),
                 exampleSelect: (e) => this.onExampleSelectKeydown(e)
             },
@@ -1297,29 +1149,8 @@ export class UI {
             });
         });
         // Initialize CodeMirror editors
-        const WinCodeMirror = window.CodeMirror;
-        if (WinCodeMirror) {
-            const getModeFn = () => LocoBasicMode.getMode(config.syntax);
-            WinCodeMirror.defineMode("lbasic", getModeFn);
-            this.basicCm = this.initializeEditor(this.htmlElements.basicEditor, "lbasic", this.onBasicTextChange, config.debounceCompile);
-            this.compiledCm = this.initializeEditor(this.htmlElements.compiledEditor, "javascript", this.onCompiledTextChange, config.debounceExecute);
-            // Initialize SearchHandler instances for both editors
-            if (this.basicCm) {
-                this.basicSearchHandler = new SearchHandler(this.basicCm, this.htmlElements.basicSearchInput, this.htmlElements.basicReplaceInput, this.isMobile);
-            }
-            if (this.compiledCm) {
-                this.compiledSearchHandler = new SearchHandler(this.compiledCm, this.htmlElements.compiledSearchInput, this.htmlElements.compiledReplaceInput, this.isMobile);
-            }
-            WinCodeMirror.commands.find = () => {
-                if (this.htmlElements.basicSearchPopover.hidden) {
-                    this.htmlElements.basicSearchButton.dispatchEvent(new Event("click"));
-                }
-                else {
-                    this.htmlElements.basicSearchNextButton.dispatchEvent(new Event("click"));
-                }
-            };
-            // find, findNext, findPrev, clearSearch, replace, replaceAll
-        }
+        this.basicCm = this.initializeEditor(this.htmlElements.basicEditor, LocoBasicMode.getLanguage(config.syntax), this.onBasicTextChange, config.debounceCompile);
+        this.compiledCm = this.initializeEditor(this.htmlElements.compiledEditor, javascript(), this.onCompiledTextChange, config.debounceExecute);
         // Handle browser navigation (popstate)
         window.addEventListener("popstate", (event) => {
             if (event.state) {

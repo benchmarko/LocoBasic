@@ -75,9 +75,16 @@ body {
   right: 0;
 }
 
-.CodeMirror {
+#basicEditor, #compiledEditor {
   border: 1px solid grey;
   resize: horizontal;
+  overflow: auto;
+  height: 300px;
+}
+
+.cm-editor {
+  height: 100%;
+  background-color: #ffffff;
 }
 
 #exampleSelect {
@@ -190,31 +197,6 @@ body {
   min-width: 60px;
 }
 
-
-.search-group,
-.replace-group {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  margin: 4px 0;
-}
-
-.search-buttons,
-.replace-buttons {
-  display: flex;
-  gap: 2px;
-}
-
-.search-group input,
-.replace-group input {
-  flex: 1;
-}
-
-.search-buttons button,
-.replace-buttons button {
-  padding: 2px 6px;
-  font-size: 0.9em;
-}
 
 /* Console input for interactive programs */
 .console-input {
