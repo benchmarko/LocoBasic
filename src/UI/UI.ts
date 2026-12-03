@@ -1,3 +1,4 @@
+import { basicHover, messagesToDiagnostics } from "./BasicHelp";
 import type { Extension } from "@codemirror/state";
 import { javascript } from "@codemirror/lang-javascript";
 import type { ConfigEntryType, DatabaseMapType, DatabaseType, ExampleImplementationType, ExampleMapType, ExampleType, ICore, IUI, NodeWorkerFnType } from "../Interfaces";
@@ -587,6 +588,10 @@ export class UI implements IUI {
             const { compiledScript, messages } = core.compileScript(input);
 
             this.compiledMessages = messages;
+            const basicCm = this.getBasicCm();
+            if (basicCm.getValue() === input) {
+                basicCm.setDiagnostics(messagesToDiagnostics(basicCm.getView(), compiledScript, messages));
+            }
             this.compiledSource = input;
             this.getCompiledCm().setValue(compiledScript);
             this.htmlElements.compileButton.disabled = false;
@@ -1211,11 +1216,14 @@ export class UI implements IUI {
         editorElement: HTMLDivElement,
         language: Extension,
         changeHandler: () => void,
-        debounceDelay: number
+        debounceDelay: number,
+        extensions: Extension[] = []
     ): Editor {
         return new Editor({
             parent: editorElement,
             language,
+            extensions,
+            lint: extensions.length > 0,
             // Use immediate delay (0ms) for programmatic changes, normal delay for user input
             onChange: this.debounce(changeHandler as (isProgrammatic: unknown) => void, (isProgrammatic) => isProgrammatic ? 0 : debounceDelay)
         });
@@ -1343,7 +1351,7 @@ export class UI implements IUI {
         });
 
         // Initialize CodeMirror editors
-        this.basicCm = this.initializeEditor(this.htmlElements.basicEditor, LocoBasicMode.getLanguage(config.syntax), this.onBasicTextChange, config.debounceCompile);
+        this.basicCm = this.initializeEditor(this.htmlElements.basicEditor, LocoBasicMode.getLanguage(config.syntax), this.onBasicTextChange, config.debounceCompile, [basicHover]);
         this.compiledCm = this.initializeEditor(this.htmlElements.compiledEditor, javascript(), this.onCompiledTextChange, config.debounceExecute);
 
         // Handle browser navigation (popstate)

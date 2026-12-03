@@ -113,19 +113,21 @@ Keywords must be written in either all uppercase (preferred) or all lowercase ch
 - `DEF FNname[(arg1, ...)] = expression` Defines a user defiend function *FNname*.
 - The defined function can be called as `FNname()` or `FN name()`.
 - If there are no arguments, do not use parentheses.
-- See also: [FN](#fn).
+- Multi-line functions can be declared with [FUNCTION](#function) BASIC 2 Plus (LocoBasic syntax: loco20)
+- See also: [FN](#fn), [FUNCTION](#function).
 
-#### FUNCTION and SUB
+#### FUNCTION
 
 - `FUNCTION name(parameters) ... END FUNCTION` returns a value by assigning it to `name` inside the function.
-- `SUB name(parameters) ... END SUB` defines a procedure called with `CALL name(arguments)`.
-- Variables used inside a routine are local by default. Declare a global variable with `SHARED name[, name ...]`; use `SHARED vec[]` for an array. Scalars and arrays can be mixed, for example `SHARED total, vec[]`.
-- Routines must be declared before use.
+- Variables used inside a function are local by default. Declare a global variable with `SHARED name[, name ...]`; use `SHARED vec[]` for an array. Scalars and arrays can be mixed, for example `SHARED total, vec[]`.
+- Functions must be declared before use.
 - Only available with BASIC 2 Plus (LocoBasic syntax: loco20)
+- See also: [END FUNCTION](#end-function).
 
 #### DEFINT
 
-- `DEFINT a` Defines, that (numerical) array variables starting with letter "a" will be integer. - That means, when you use DIM a(num), a typed Int16Array is created instead of an untyped Array.
+- `DEFINT a` Defines, that (numerical) array variables starting with letter "a" will be integer.
+- That means, when you use DIM a(num), a typed Int16Array is created instead of an untyped Array.
 - **Note:** In LocoBasic, activation of the functionality is determined at compile time starting from its lexical position and not dynamically during execution. Has has only an effect for following *DIM* with one dimension, not on plain variables.
     Do not rely on that the integer will be 16 bit. The implementation may use Int32Array or something else later.
 
@@ -148,12 +150,12 @@ Keywords must be written in either all uppercase (preferred) or all lowercase ch
 
 #### DRAW
 
-- `DRAW x, y [, p]`: Draw a line to position x,y with optional [GRAPHICS PEN](#graphics-pen) p.
+- `DRAW x, y [, p]` Draw a line to position x,y with optional [GRAPHICS PEN](#graphics-pen) p.
 - See also: [DRAWR](#drawr), [MOVE](#move), [PLOTR](#plot).
 
 #### DRAWR
 
-- `DRAWR x,y [, p]`: Draw a line relative with offset x,y with optional [GRAPHICS PEN](#graphics-pen) p.
+- `DRAWR x,y [, p]` Draw a line relative with offset x,y with optional [GRAPHICS PEN](#graphics-pen) p.
 - See also: [DRAW](#draw), [MOVER](#mover), [PLOTR](#plotr).
 
 #### ELSE
@@ -166,10 +168,22 @@ Keywords must be written in either all uppercase (preferred) or all lowercase ch
 - `END` Ends execution.
   - This is currently the same as [STOP](#stop).
 
+#### END FUNCTION
+
+- `END FUNCTION` Ends a multi-line [FUNCTION](#function).
+- Only available with BASIC 2 Plus (LocoBasic syntax: loco20)
+- See also: [FUNCTION](#function).
+
 #### END IF
 
 - `END IF` Ends a multi-line [IF](#if).
 - Only available with BASIC 2 Plus (LocoBasic syntax: loco20)
+
+#### END SUB
+
+- `END SUB` Ends a multi-line [SUB](#sub).
+- Only available with BASIC 2 Plus (LocoBasic syntax: loco20)
+- See also: [SUB](#sub).
 
 #### ERASE
 
@@ -191,6 +205,7 @@ Keywords must be written in either all uppercase (preferred) or all lowercase ch
 - `FOR variable = start TO end [STEP increment]` Control structure.
 - *increment* can also be negative, in which case *start* must be greater than *end*.
 - Ended with [NEXT](#next).
+- See also: [NEXT](#next), [STEP](#step), [TO](#to).
 
 #### FRAME
 
@@ -247,12 +262,12 @@ or:
 
 #### MOVE
 
-- `MOVE x, y [, p]`: Move the graphical cursor to position x,y with optional [GRAPHICS PEN](#graphics-pen) p.
+- `MOVE x, y [, p]` Move the graphical cursor to position x,y with optional [GRAPHICS PEN](#graphics-pen) p.
 - See also: [DRAWR](#drawr), [MOVER](#mover), [PLOT](#plot).
 
 #### MOVER
 
-- `MOVER x, y [, p]`: Move the graphical cursor relative with offset x,y with optional [GRAPHICS PEN](#graphics-pen) p.
+- `MOVER x, y [, p]` Move the graphical cursor relative with offset x,y with optional [GRAPHICS PEN](#graphics-pen) p.
 - See also: [DRAWR](#drawr), [MOVE](#move), [PLOTR](#plot).
 
 #### NEXT
@@ -287,12 +302,12 @@ or:
 
 #### PLOT
 
-- `PLOT x, y [, p]`: Plot a point at position x,y with optional [GRAPHICS PEN](#graphics-pen) p.
+- `PLOT x, y [, p]` Plot a point at position x,y with optional [GRAPHICS PEN](#graphics-pen) p.
 - See also: [DRAW](#draw), [MOVE](#move), [PLOTR](#plotr).
 
 #### PLOTR
 
-- `PLOTR x, y [, p]`: Plot a point relative with offset x,y with optional [GRAPHICS PEN](#graphics-pen) p.
+- `PLOTR x, y [, p]` Plot a point relative with offset x,y with optional [GRAPHICS PEN](#graphics-pen) p.
 - See also: [DRAWR](#drawr), [MOVER](#mover), [PLOTR](#plot).
 
 #### PRINT
@@ -300,7 +315,7 @@ or:
 - `PRINT [argument1] [; argument2; ...][;]` Outputs text and numbers.
   - The semicolor `;` suppresses newline. Arguments can be separated by `;`.
   - Numbers are padded with trailing space, and leading space for positive numbers.
-  - Special operators and functions in `PRINT`:
+  - Special operators and functions in *PRINT*:
     - The comma operator `,` moves to the next tab position defined by [ZONE](#zone)
     - The [TAB](#tab) function moves to the specified position (only increasing)
     - The [SPC](#spc) function prints the specified number of spaces.
@@ -331,7 +346,7 @@ or:
 
 #### RETURN
 
-- `RETURN` Returns from a subroutine.
+- `RETURN` Returns from a subroutine called with [GOSUB](#gosub) or [ON GOSUB](#on-gosub).
 - See also: [GOSUB](#gosub), [ON GOSUB](#on-gosub).
 
 #### STEP
@@ -344,6 +359,15 @@ or:
 - `STOP` Halts the execution.
   - In LocoBasic: Within subroutines, it functions as a [RETURN](#return).
   - Currently the same as [END](#end).
+- See also: [END](#end).
+
+#### SUB
+
+- `SUB name(parameters) ... END SUB` defines a procedure called with `CALL name(arguments)`.
+- Variables used inside a procedure are local by default. Declare a global variable with `SHARED name[, name ...]`; use `SHARED vec[]` for an array. Scalars and arrays can be mixed, for example `SHARED total, vec[]`.
+- procedure must be declared before use.
+- Only available with BASIC 2 Plus (LocoBasic syntax: loco20)
+- See also: [END SUB](#end-sub).
 
 #### TAG
 
@@ -378,7 +402,7 @@ or:
 
 #### WEND
 
-- Ends a [WHILE](#while) loop.
+- `WEND` Ends a [WHILE](#while) loop.
 - See also: [WHILE](#while).
 
 #### WHILE
@@ -408,23 +432,23 @@ a$="d": WRITE "abc";a$;7 '=> "abc","d",7
 
 #### AND
 
-- `AND`
+- `expression AND expression` AND Operator.
 
 #### MOD
 
-- `MOD` compute modulus of two numbers.
+- `divident MOD divisor` Compute modulus of two numbers.
 
 #### NOT
 
-- `NOT`
+- `NOT expression` NOT Operator.
 
 #### OR
 
-- `OR`
+- `expression OR expression` OR Operator.
 
 #### XOR
 
-- `XOR` exclusive-OR.
+- `expression XOR expression` Exclusive-OR operator.
 
 ---
 
@@ -560,7 +584,7 @@ a$="d": WRITE "abc";a$;7 '=> "abc","d",7
 
 #### POS
 
-- `POS(#0)`: Returns the current x-position of text output.
+- `POS(#0)` Returns the current x-position of text output.
 - Supports only stream 0.
 - See also: [VPOS](#vpos).
 
@@ -590,6 +614,12 @@ a$="d": WRITE "abc";a$;7 '=> "abc","d",7
 #### SGN
 
 - `SGN(number)` Returns the signum of a number (-1, 0, or 1).
+
+#### SHARED
+
+- `SHARED name[, name ...]` Declare global variables in [FUNCTION](#function) or [SUB](#sub).
+- Only available with BASIC 2 Plus (LocoBasic syntax: loco20)
+- See also: [FUNCTION](#function), [SUB](#sub).
 
 #### SIN
 
@@ -648,7 +678,7 @@ a$="d": WRITE "abc";a$;7 '=> "abc","d",7
 
 #### VPOS
 
-- `VPOS(#0)`: Returns the current vertical position / y-position of text output.
+- `VPOS(#0)` Returns the current vertical position / y-position of text output.
 - Supports only stream 0.
 - See also: [POS](#pos).
 
@@ -661,6 +691,304 @@ a$="d": WRITE "abc";a$;7 '=> "abc","d",7
 
 - `YPOS` Returns the y-pos of the current graphical cursor position.
 - See also: [XPOS](#xpos).
+
+### Reserved Commands and Functions
+
+#### AUTO
+
+- `AUTO number[,increment]` Not supported.
+
+#### BORDER
+
+- `BORDER color[,color]` Not supported.
+
+#### CALL
+
+- `CALL address[,list of expressions]` Not supported.
+
+#### CAT
+
+- `CAT` Not supported.
+
+#### CHAIN
+
+- `CHAIN` Not supported.
+
+#### CHAIN MERGE
+
+- `CHAIN MERGE` Not supported.
+
+#### CLEAR
+
+- `CLEAR` Not supported.
+
+#### CLG
+
+- `CLG [number]` Not supported.
+
+#### CLOSEIN
+
+- `CLOSEIN` Not supported.
+
+#### CLOSEOUT
+
+- `CLOSEOUT` Not supported.
+
+#### CONT
+
+- `CONT` Not supported.
+
+#### COPYCHR$
+
+- `COPYCHR$(#stream)` Not supported.
+
+#### CURSOR
+
+- `CURSOR expression[,expression]` Not supported.
+
+#### DEFREAL
+
+- `DEFREAL list of variables` Not supported.
+
+#### DEFSTR
+
+- `DEFSTR list of variables` Not supported.
+
+#### DELETE
+
+- `DELETE [first line][-[last line]]` Not supported.
+
+#### DERR
+
+- `DERR` Not supported.
+
+#### DI
+
+- `DI` Not supported.
+
+#### EDIT
+
+- `EDIT` Not supported.
+
+#### EI
+
+- `EI` Not supported.
+
+#### ENT
+
+- `ENT num,[list of numbers]` Not supported.
+
+#### ENV
+
+- `ENV num,[list of numbers]` Not supported.
+
+#### EOF
+
+- `EOF` Not supported.
+
+#### ERL
+
+- `ERL` Not supported.
+
+#### ERR
+
+- `ERR` Not supported.
+
+#### FILL
+
+- `FILL number` Not supported.
+
+#### FRE
+
+- `FRE(<number|sring>)` Not supported.
+
+#### GOTO
+
+- `GOTO line` Not supported.
+
+#### GRAPHICS PAPER
+
+- `GRAPHICS PAPER` Not supported.
+
+#### HIMEM
+
+- `HIMEM` Not supported.
+
+#### INKEY
+
+- `INKEY(number)` Not supported.
+
+#### INP
+
+- `INP(address)` Not supported.
+
+#### JOY
+
+- `JOY(number)` Not supported.
+
+#### KEY
+
+- `KEY ...` Not supported.
+
+#### KEY DEF
+
+- `KEY DEF ...` Not supported.
+
+#### LET
+
+- `LET ...` Not supported.
+
+#### LIST
+
+- `LIST [line number range][,#stream expression]` Not supported.
+
+#### LOAD
+
+- `LOAD <file name>[,address]` Not supported.
+
+#### LOCATE
+
+- `LOCATE [#stream expression,]x,y` Not supported.
+
+#### MASK
+
+- `MASK number[,number]` Not supported.
+
+#### MEMORY
+
+- `MEMORY address` Not supported.
+
+#### MERGE
+
+- `MERGE <file name>` Not supported.
+
+#### NEW
+
+- `NEW` Not supported.
+
+#### ON BREAK CONT
+
+- `ON BREAK CONT` Not supported.
+
+#### ON BREAK GOSUB
+
+- `ON BREAK GOSUB line` Not supported.
+
+#### ON BREAK STOP
+
+- `ON BREAK STOP` Not supported.
+
+#### ON ERROR GOTO
+
+- `ON ERROR GOTO line` Not supported.
+
+#### ON SQ(x) GOSUB
+
+- `ON SQ(x) GOSUB <list of lines>` Not supported.
+
+#### OPENIN
+
+- `OPENIN` Not supported.
+
+#### OPENOUT
+
+- `OPENOUT` Not supported.
+
+#### OUT
+
+- `OUT <address>,<value>` Not supported.
+
+#### PEEK
+
+- `PEEK address` Not supported.
+
+#### POKE
+
+- `POKE address` Not supported.
+
+#### RANDOMIZE
+
+- `RANDOMIZE [expression]` Not supported.
+
+#### RELEASE
+
+- `RELEASE number` Not supported.
+
+#### RENUM
+
+- `RENUM [new line][,<old line>][,step]` Not supported.
+
+#### RESUME
+
+- `RESUME <line|NEXT>` Not supported.
+
+#### RUN
+
+- `RUN [number|file]` Not supported.
+
+#### SAVE
+
+- `SAVE <file name>[,<file type>,>list of parameters>]` Not supported.
+
+#### SOUND
+
+- `SOUND <channel>,<period>|,<list of numbers>]` Not supported.
+
+#### SPEED INK
+
+- `SPEED INK number,number` Not supported.
+
+#### SPEED KEY
+
+- `SPEED KEY start,repeat` Not supported.
+
+#### SPEED WRITE
+
+- `SPEED WRITE number` Not supported.
+
+#### SQ(x)
+
+- `SQ(x)` Not supported.
+
+#### SWAP
+
+- `WINDOW SWAP number,number` Not supported.
+
+#### SYMBOL
+
+- `SYMBOL <list of numbers>` Not supported.
+
+#### SYMBOL AFTER
+
+- `SYMBOL AFTER number` Not supported.
+
+#### TROFF
+
+- `TROFF` Not supported.
+
+#### TRON
+
+- `TRON` Not supported.
+
+#### UNT
+
+- `UNT(x)` Not supported.
+
+#### WAIT
+
+- `WAIT` Not supported.
+
+#### WIDTH
+
+- `WIDTH number` Not supported.
+
+#### WINDOW
+
+- `WINDOW [#stream],<list of numbers>` Not supported.
+
+#### WINDOW SWAP
+
+- `WINDOW SWAP number,number` Not supported.
 
 ### Resident System Extensions (RSX)
 
