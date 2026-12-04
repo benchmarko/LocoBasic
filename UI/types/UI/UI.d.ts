@@ -11,6 +11,9 @@ export declare class UI implements IUI {
     private compiledCm?;
     private compiledMessages;
     private compiledSource;
+    private errorShown;
+    private runPromise?;
+    private loadedExample?;
     private initialUserAction;
     private readonly fnOnKeyPressHandler;
     private readonly fnOnClickHandler;
@@ -50,6 +53,7 @@ export declare class UI implements IUI {
     private onGeolocation;
     private onSpeak;
     private updateConfigParameter;
+    private updateConfigParameters;
     private hasCompiledError;
     private static parseUserKeys;
     private beforeExecute;

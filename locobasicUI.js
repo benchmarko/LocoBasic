@@ -30794,6 +30794,7 @@ ${" ".repeat(colno - 1) + "^"}`;
     constructor() {
       this.compiledMessages = [];
       this.compiledSource = "";
+      this.errorShown = false;
       this.initialUserAction = false;
       this.locoVmWorkerName = "";
       this.keyMap = {
@@ -30905,7 +30906,10 @@ ${" ".repeat(colno - 1) + "^"}`;
         }
         this.beforeExecute();
         const compiledScript = this.getCompiledCm().getValue();
-        const output = await this.getVmMain().run(compiledScript);
+        const runPromise = this.getVmMain().run(compiledScript);
+        this.runPromise = runPromise;
+        const output = await runPromise;
+        this.runPromise = void 0;
         if (output) {
           this.addOutputText(output);
         }
@@ -30915,15 +30919,18 @@ ${" ".repeat(colno - 1) + "^"}`;
         }
         this.afterExecute();
       };
-      this.onCompiledTextChange = () => {
-        if (this.hasCompiledError()) {
+      this.onCompiledTextChange = async () => {
+        const autoExecute = this.htmlElements.autoExecuteInput.checked;
+        const hasError = this.getCompiledCm().getValue().startsWith("ERROR:");
+        if ((autoExecute || hasError) && this.runPromise) {
+          this.onStopButtonClick(new Event("click"));
+          await this.runPromise;
+        }
+        if (this.hasCompiledError(autoExecute)) {
           return;
         }
-        if (this.htmlElements.autoExecuteInput.checked) {
-          const executeButton = this.htmlElements.executeButton;
-          if (!executeButton.disabled) {
-            executeButton.dispatchEvent(new Event("click"));
-          }
+        if (autoExecute && !this.htmlElements.executeButton.disabled) {
+          await this.onExecuteButtonClick(new Event("click"));
         }
       };
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -31169,7 +31176,12 @@ ${" ".repeat(colno - 1) + "^"}`;
         this.addOutputText("", true);
         const example = this.getCore().getExample(exampleName);
         if (example) {
-          this.updateConfigParameter("example", exampleName);
+          const params = { example: exampleName };
+          if (this.loadedExample !== void 0 && this.loadedExample !== exampleName) {
+            params.implementation = "";
+          }
+          this.loadedExample = exampleName;
+          this.updateConfigParameters(params);
           const script = await this.getExampleScript(example);
           this.setImplementationSelectOptions(example);
           this.getBasicCm().setValue(script);
@@ -31448,22 +31460,30 @@ ${" ".repeat(colno - 1) + "^"}`;
       return utterance;
     }
     updateConfigParameter(name, value) {
+      this.updateConfigParameters({ [name]: value });
+    }
+    updateConfigParameters(params) {
       const core = this.getCore();
       const configAsRecord = core.getConfigMap();
       const defaultConfigAsRecord = core.getDefaultConfigMap();
-      configAsRecord[name] = value;
       const url = new URL(window.location.href);
-      if (configAsRecord[name] !== defaultConfigAsRecord[name]) {
-        url.searchParams.set(name, String(value));
-      } else {
-        url.searchParams.delete(name);
+      for (const [name, value] of Object.entries(params)) {
+        configAsRecord[name] = value;
+        if (value !== defaultConfigAsRecord[name]) {
+          url.searchParams.set(name, String(value));
+        } else {
+          url.searchParams.delete(name);
+        }
       }
       history.pushState({}, "", url.href);
     }
-    hasCompiledError() {
+    hasCompiledError(clearOnSuccess = true) {
       const compiledScript = this.getCompiledCm().getValue();
       const hasError = compiledScript.startsWith("ERROR:");
-      this.addOutputText(hasError ? escapeText(compiledScript) : "", true);
+      if (hasError || clearOnSuccess || this.errorShown) {
+        this.addOutputText(hasError ? escapeText(compiledScript) : "", true);
+      }
+      this.errorShown = hasError;
       return hasError;
     }
     static parseUserKeys(source) {
