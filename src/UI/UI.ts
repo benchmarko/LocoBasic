@@ -70,6 +70,8 @@ export class UI implements IUI {
     private compiledCm?: Editor;
     private compiledMessages: string[] = [];
     private compiledSource = "";
+    private errorShown = false;
+    private runPromise?: Promise<string>;
     private loadedExample?: string;
     private initialUserAction = false;
     private readonly fnOnKeyPressHandler: (event: KeyboardEvent) => void;
@@ -482,10 +484,13 @@ export class UI implements IUI {
         history.pushState({}, "", url.href);
     }
 
-    private hasCompiledError() {
+    private hasCompiledError(clearOnSuccess = true) {
         const compiledScript = this.getCompiledCm().getValue();
         const hasError = compiledScript.startsWith("ERROR:");
-        this.addOutputText(hasError ? escapeText(compiledScript) : "", true);
+        if (hasError || clearOnSuccess || this.errorShown) { // also remove a previously shown error
+            this.addOutputText(hasError ? escapeText(compiledScript) : "", true);
+        }
+        this.errorShown = hasError;
         return hasError;
     }
 
@@ -562,7 +567,10 @@ export class UI implements IUI {
         this.beforeExecute();
 
         const compiledScript = this.getCompiledCm().getValue(); // Execute the compiled script
-        const output = await this.getVmMain().run(compiledScript);
+        const runPromise = this.getVmMain().run(compiledScript);
+        this.runPromise = runPromise;
+        const output = await runPromise;
+        this.runPromise = undefined;
         if (output) { // some remaining output?
             this.addOutputText(output);
         }
@@ -573,15 +581,20 @@ export class UI implements IUI {
         this.afterExecute();
     };
 
-    private onCompiledTextChange = (): void => { // bound this
-        if (this.hasCompiledError()) {
+    private onCompiledTextChange = async (): Promise<void> => { // bound this
+        const autoExecute = this.htmlElements.autoExecuteInput.checked;
+        const hasError = this.getCompiledCm().getValue().startsWith("ERROR:");
+        if ((autoExecute || hasError) && this.runPromise) {
+            // stop the running program (also a pending INPUT) before showing the error or restarting with the new code
+            this.onStopButtonClick(new Event("click"));
+            await this.runPromise;
+        }
+        if (this.hasCompiledError(autoExecute)) {
             return;
         }
-        if (this.htmlElements.autoExecuteInput.checked) {
-            if (!this.htmlElements.executeButton.disabled) {
-                // call directly (not via button click) to avoid moving focus away from the editor
-                void this.onExecuteButtonClick(new Event("click"));
-            }
+        if (autoExecute && !this.htmlElements.executeButton.disabled) {
+            // call directly (not via button click) to avoid moving focus away from the editor
+            await this.onExecuteButtonClick(new Event("click"));
         }
     }
 
