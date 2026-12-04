@@ -70,6 +70,7 @@ export class UI implements IUI {
     private compiledCm?: Editor;
     private compiledMessages: string[] = [];
     private compiledSource = "";
+    private loadedExample?: string;
     private initialUserAction = false;
     private readonly fnOnKeyPressHandler: (event: KeyboardEvent) => void;
     private readonly fnOnClickHandler: (event: MouseEvent) => void;
@@ -461,17 +462,22 @@ export class UI implements IUI {
     }
 
     private updateConfigParameter(name: string, value: string | boolean) {
+        this.updateConfigParameters({ [name]: value });
+    }
+
+    private updateConfigParameters(params: Record<string, string | boolean>) {
         const core = this.getCore();
         const configAsRecord = core.getConfigMap() as Record<string, unknown>;
         const defaultConfigAsRecord = core.getDefaultConfigMap() as Record<string, unknown>;
-
-        configAsRecord[name] = value;
-
         const url = new URL(window.location.href);
-        if (configAsRecord[name] !== defaultConfigAsRecord[name]) {
-            url.searchParams.set(name, String(value));
-        } else {
-            url.searchParams.delete(name);
+
+        for (const [name, value] of Object.entries(params)) {
+            configAsRecord[name] = value;
+            if (value !== defaultConfigAsRecord[name]) {
+                url.searchParams.set(name, String(value));
+            } else {
+                url.searchParams.delete(name);
+            }
         }
         history.pushState({}, "", url.href);
     }
@@ -572,9 +578,9 @@ export class UI implements IUI {
             return;
         }
         if (this.htmlElements.autoExecuteInput.checked) {
-            const executeButton = this.htmlElements.executeButton;
-            if (!executeButton.disabled) {
-                executeButton.dispatchEvent(new Event("click"));
+            if (!this.htmlElements.executeButton.disabled) {
+                // call directly (not via button click) to avoid moving focus away from the editor
+                void this.onExecuteButtonClick(new Event("click"));
             }
         }
     }
@@ -942,7 +948,13 @@ export class UI implements IUI {
         const example = this.getCore().getExample(exampleName); //.script || "";
 
         if (example) {
-            this.updateConfigParameter("example", exampleName);
+            // implementation ids are example-specific: reset when switching, but keep the one from the initial URL
+            const params: Record<string, string> = { example: exampleName };
+            if (this.loadedExample !== undefined && this.loadedExample !== exampleName) {
+                params.implementation = "";
+            }
+            this.loadedExample = exampleName;
+            this.updateConfigParameters(params);
 
             const script = await this.getExampleScript(example);
             this.setImplementationSelectOptions(example);

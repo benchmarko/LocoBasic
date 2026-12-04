@@ -173,11 +173,12 @@ export class Core implements ICore {
                     title: implementation.title,
                     script: this.prepareInput(implementation.source)
                 }));
-                const requestedImplementation = this.config.implementation;
-                const selectedImplementation = Core.getImplementation(implementations, requestedImplementation || input.defaultImplementation);
+                const selectedImplementation = Core.getImplementation(implementations, this.config.implementation, input.defaultImplementation);
                 example.implementations = implementations;
-                example.implementation = selectedImplementation.id;
-                example.script = selectedImplementation.script;
+                if (selectedImplementation) {
+                    example.implementation = selectedImplementation.id;
+                    example.script = selectedImplementation.script;
+                }
             } else {
                 example.script = this.prepareInput(input);
             }
@@ -189,12 +190,17 @@ export class Core implements ICore {
         return inputString.replace(/^\n/, "").replace(/\n$/, "");
     }
 
-    private static getImplementation(implementations: ExampleImplementationType[], defaultId?: string): ExampleImplementationType {
-        const implementation = defaultId ? implementations.find((item) => item.id === defaultId) : implementations[0];
-        if (!implementation) {
-            throw new Error("addItem: no implementations supplied or default implementation not found");
+    private static getImplementation(implementations: ExampleImplementationType[], requestedId?: string, defaultId?: string): ExampleImplementationType | undefined {
+        if (requestedId && !implementations.some((item) => item.id === requestedId)) {
+            console.warn("addItem: requested implementation not found:", requestedId);
         }
-        return implementation;
+        const found = implementations.find((item) => item.id === requestedId)
+            || implementations.find((item) => item.id === defaultId)
+            || implementations[0];
+        if (!found) {
+            console.warn("addItem: no implementations supplied");
+        }
+        return found;
     }
 
     public parseArgs(args: string[], config: Record<string, ConfigEntryType>): Record<string, ConfigEntryType> {
