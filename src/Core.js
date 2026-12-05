@@ -28,22 +28,7 @@ export class Core {
             }
             const example = this.getExample(key);
             if (example) {
-                if (typeof input === "object") {
-                    const implementations = input.implementations.map((implementation) => ({
-                        id: implementation.id,
-                        title: implementation.title,
-                        script: this.prepareInput(implementation.source)
-                    }));
-                    const selectedImplementation = Core.getImplementation(implementations, this.config.implementation, input.defaultImplementation);
-                    example.implementations = implementations;
-                    if (selectedImplementation) {
-                        example.implementation = selectedImplementation.id;
-                        example.script = selectedImplementation.script;
-                    }
-                }
-                else {
-                    example.script = this.prepareInput(input);
-                }
+                Core.setExampleData(example, input, this.config.implementation);
             }
         };
         this.defaultConfig = defaultConfig;
@@ -150,7 +135,25 @@ export class Core {
     static fnHereDoc(fn) {
         return String(fn).replace(/^[^/]+\/\*\S*/, "").replace(/\*\/[^/]+$/, "");
     }
-    prepareInput(input) {
+    static setExampleData(example, input, implementation) {
+        if (typeof input === "object") {
+            const implementations = input.implementations.map((implementation) => ({
+                id: implementation.id,
+                title: implementation.title,
+                script: Core.prepareInput(implementation.source)
+            }));
+            const selectedImplementation = Core.getImplementation(implementations, implementation, input.defaultImplementation);
+            example.implementations = implementations;
+            if (selectedImplementation) {
+                example.implementation = selectedImplementation.id;
+                example.script = selectedImplementation.script;
+            }
+        }
+        else {
+            example.script = Core.prepareInput(input);
+        }
+    }
+    static prepareInput(input) {
         const inputString = typeof input !== "string" ? Core.fnHereDoc(input) : input;
         return inputString.replace(/^\n/, "").replace(/\n$/, "");
     }

@@ -16,20 +16,12 @@ cpcBasic.addIndex("./examples", {
 			"title": "2CV (CPC Doodle)"
 		},
 		{
-			"key": "abelian1",
-			"title": "Abelian sandpile model (ASCII)"
+			"key": "abelian",
+			"title": "Abelian sandpile model (gra|txt|ori)"
 		},
 		{
-			"key": "abelian2",
-			"title": "Abelian sandpile model (graphical)"
-		},
-		{
-			"key": "animate1",
-			"title": "Animate a pendulum (ASCII)"
-		},
-		{
-			"key": "animate2",
-			"title": "Animate a pendulum (graphical)"
+			"key": "animate",
+			"title": "Animate a pendulum (gra|txt)"
 		},
 		{
 			"key": "antipri",
@@ -49,11 +41,7 @@ cpcBasic.addIndex("./examples", {
 		},
 		{
 			"key": "bounce",
-			"title": "Bounce"
-		},
-		{
-			"key": "bounce2",
-			"title": "Bounce 2 (loco20)"
+			"title": "Bounce (ext|loco20)"
 		},
 		{
 			"key": "chaos",
@@ -61,11 +49,7 @@ cpcBasic.addIndex("./examples", {
 		},
 		{
 			"key": "colorbar",
-			"title": "Colour bars: Display"
-		},
-		{
-			"key": "colorbr2",
-			"title": "Colour bars 2 (RSX)"
+			"title": "Colour bars: Display (std|rsx)"
 		},
 		{
 			"key": "country",
@@ -100,12 +84,8 @@ cpcBasic.addIndex("./examples", {
 			"title": "Draw Rocking CPC Demo Organ"
 		},
 		{
-			"key": "drawsp1",
-			"title": "Draw a sphere (ASCII)"
-		},
-		{
-			"key": "drawsp2",
-			"title": "Draw a sphere (graphical)"
+			"key": "drawsp",
+			"title": "Draw a sphere (gra|txt)"
 		},
 		{
 			"key": "elizabos",
@@ -161,11 +141,7 @@ cpcBasic.addIndex("./examples", {
 		},
 		{
 			"key": "lifegame",
-			"title": "Game of Life"
-		},
-		{
-			"key": "lifegam2",
-			"title": "Game of Life 2 (loco20)"
+			"title": "Game of Life (std|loco20)"
 		},
 		{
 			"key": "locobas",
@@ -176,12 +152,8 @@ cpcBasic.addIndex("./examples", {
 			"title": "LocoBasic 2"
 		},
 		{
-			"key": "mandelb0",
-			"title": "Mandelbrot Set (ASCII)"
-		},
-		{
 			"key": "mandelbr",
-			"title": "Mandelbrot Set"
+			"title": "Mandelbrot Set (im1|im2|txt|o1|o2)"
 		},
 		{
 			"key": "manspri",
@@ -237,11 +209,7 @@ cpcBasic.addIndex("./examples", {
 		},
 		{
 			"key": "rectree",
-			"title": "Recursive Tree"
-		},
-		{
-			"key": "rectree2",
-			"title": "Recursive Tree 2 (loco20)"
+			"title": "Recursive Tree (std|loco20)"
 		},
 		{
 			"key": "reftime",
@@ -260,12 +228,8 @@ cpcBasic.addIndex("./examples", {
 			"title": "Scrolling text"
 		},
 		{
-			"key": "serpent1",
-			"title": "Serpent 1"
-		},
-		{
-			"key": "serpent2",
-			"title": "Serpent 2 (optimized)"
+			"key": "serpent",
+			"title": "Serpent (opt|ori)"
 		},
 		{
 			"key": "showasc",
@@ -273,11 +237,7 @@ cpcBasic.addIndex("./examples", {
 		},
 		{
 			"key": "sierpin",
-			"title": "Sierpinski triangle"
-		},
-		{
-			"key": "sierpin2",
-			"title": "Sierpinski triangle (graphical)"
+			"title": "Sierpinski triangle (gra|txt|ori)"
 		},
 		{
 			"key": "snowflak",
@@ -325,7 +285,7 @@ cpcBasic.addIndex("./examples", {
 		},
 		{
 			"key": "testpimp",
-			"title": "Test Program Implementations"
+			"title": "Test Program Implementations (ext|comp)"
 		},
 		{
 			"key": "testpns",
@@ -356,16 +316,8 @@ cpcBasic.addIndex("./examples", {
 			"title": "Christmas tree"
 		},
 		{
-			"key": "yinyang0",
-			"title": "Yin and yang (textual)"
-		},
-		{
-			"key": "yinyang1",
-			"title": "Yin and yang"
-		},
-		{
-			"key": "yinyang2",
-			"title": "Yin and yang (RSX)"
+			"key": "yinyang",
+			"title": "Yin and yang (std|rsx|txt)"
 		}
 	]
 });
