@@ -722,31 +722,35 @@ export const keywordDocs = {
     },
     "|ARC": {
         "usage": "|ARC,x,y,rx,ry,angle,large-arc-flag,sweep-flag,x,y[,fillPen]",
-        "text": "Draws an arc curve, creating shape SVG Elliptical arc curve."
+        "text": "Draws an arc curve."
     },
     "|CIRCLE": {
-        "usage": "|CIRCLE.cx,cy,r[,fillPen]",
-        "text": "Draws a circle, creating shape SVG circle."
+        "usage": "|CIRCLE,cx,cy,r[,fillPen]",
+        "text": "Draws a circle."
     },
     "|DATE": {
         "usage": "d$=SPACE$(11): |DATE,@d$",
-        "text": "Returns a date string in the format \"ww DD MM YY\" (ww=day of week) from the Real Time Clock (RTC). Use the address operator `@` to denote that the result of the RSX command should be written in the variable."
+        "text": "Returns a date string in the format \"ww DD MM YY\" (ww=day of week) from the Real Time Clock (RTC)."
     },
     "|ELLIPSE": {
-        "usage": "|ELLIPSE.cx,cy,rx,ry[,fillPen]",
-        "text": "Draws an ellipse, creating shape SVG ellipse."
+        "usage": "|ELLIPSE,cx,cy,rx,ry[,fillPen]",
+        "text": "Draws an ellipse."
+    },
+    "|GEOLOCATION": {
+        "usage": "lat=0:lon=0: |GEOLOCATION,@lat,@lon",
+        "text": "Returns the geolocation in decimal format."
     },
     "|PITCH": {
         "usage": "|PITCH,n",
-        "text": "Sets the speech synthesis pitch for |SAY (1-20; default: 10)"
+        "text": "Sets the speech synthesis pitch (1-20; default: 10)."
     },
     "|POLYGON": {
         "usage": "|POLYGON,x1,y1,...,xn,yn[,fillPen]",
-        "text": "Draws a polygon, creating shape SVG polygon."
+        "text": "Draws a polygon."
     },
     "|RECT": {
         "usage": "|RECT,x,y,x2,y2[,fillPen]",
-        "text": "Draws a rectangle, creating shape SVG rect."
+        "text": "Draws a rectangle."
     },
     "|SAY": {
         "usage": "|SAY,\"Hello\"",

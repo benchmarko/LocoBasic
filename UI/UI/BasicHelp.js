@@ -1,43 +1,64 @@
 import { hoverTooltip } from "@codemirror/view";
 import { keywordDocs } from "./keywordDocs";
 // Hover tooltips and compile diagnostics for the BASIC editor
-const wordRegex = /[A-Za-z][A-Za-z0-9.]*\$?/g;
+const wordRegex = /\|[A-Za-z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9.]*\$?/g; // RSX commands (|NAME) or keywords/identifiers
 export const basicHover = hoverTooltip((view, pos) => {
     const line = view.state.doc.lineAt(pos);
     const offset = pos - line.from;
-    const quotesBefore = (line.text.slice(0, offset).match(/"/g) || []).length;
+    const before = line.text.slice(0, offset);
+    const quotesBefore = (before.match(/"/g) || []).length;
     if (quotesBefore % 2 === 1) {
         return null; // inside a string
     }
-    for (const match of line.text.matchAll(wordRegex)) {
-        const start = match.index;
-        const end = start + match[0].length;
-        if (offset < start || offset > end) {
-            continue;
+    const withoutStrings = before.replace(/"[^"]*"/g, (m) => " ".repeat(m.length));
+    if (withoutStrings.includes("'") || /(^|[\s:])REM\b/i.test(withoutStrings)) {
+        return null; // inside a comment (' or REM, also when the pointer is on REM itself or its text)
+    }
+    const words = [...line.text.matchAll(wordRegex)].flatMap((m) => {
+        const start = m.index;
+        const word = m[0];
+        const prefix = /^(FN|fn)(?=[A-Za-z])/.exec(word); // FN is always a keyword, e.g. FNa$ is FN + a$
+        if (prefix) {
+            return [
+                { text: prefix[1], start, end: start + 2 },
+                { text: word.slice(2), start: start + 2, end: start + word.length }
+            ];
         }
-        const word = match[0];
-        if (word !== word.toUpperCase() && word !== word.toLowerCase()) {
-            return null; // keywords are all upper or all lower case
-        }
-        const doc = keywordDocs[word.toUpperCase()];
-        if (!doc) {
-            return null;
-        }
-        return {
-            pos: line.from + start,
-            end: line.from + end,
-            above: true,
-            create() {
-                const dom = document.createElement("div");
-                dom.className = "cm-basic-tooltip";
-                const usage = document.createElement("code");
-                usage.textContent = doc.usage;
-                const text = document.createElement("div");
-                text.textContent = doc.text;
-                dom.append(usage, text);
-                return { dom };
+        return [{ text: word, start, end: start + word.length }];
+    });
+    const index = words.findIndex((w) => offset >= w.start && offset <= w.end);
+    if (index < 0) {
+        return null;
+    }
+    const isKeywordCase = (w) => w === w.toUpperCase() || w === w.toLowerCase(); // keywords are all upper or all lower case
+    const maxWords = 3;
+    for (let len = maxWords; len >= 1; len--) { // longest phrase first, e.g. "CLEAR INPUT" before "CLEAR"
+        for (let first = Math.max(0, index - len + 1); first <= index && first + len <= words.length; first++) {
+            const group = words.slice(first, first + len);
+            const adjacent = group.every((w, k) => k === 0 || /^\s+$/.test(line.text.slice(group[k - 1].end, w.start)));
+            if (!adjacent || !group.every((w) => isKeywordCase(w.text))) {
+                continue;
             }
-        };
+            const doc = keywordDocs[group.map((w) => w.text.toUpperCase()).join(" ")];
+            if (!doc) {
+                continue;
+            }
+            return {
+                pos: line.from + group[0].start,
+                end: line.from + group[group.length - 1].end,
+                above: true,
+                create() {
+                    const dom = document.createElement("div");
+                    dom.className = "cm-basic-tooltip";
+                    const usage = document.createElement("code");
+                    usage.textContent = doc.usage;
+                    const text = document.createElement("div");
+                    text.textContent = doc.text;
+                    dom.append(usage, text);
+                    return { dom };
+                }
+            };
+        }
     }
     return null;
 });
@@ -54,8 +75,14 @@ export function messagesToDiagnostics(view, compiledScript, messages) {
             const lineNo = Math.min(Math.max(Number(loc[1]), 1), doc.lines);
             const line = doc.line(lineNo);
             from = Math.min(line.from + Math.max(Number(loc[2]) - 1, 0), line.to);
+            const caret = /^\s*(\^~+)\s*$/m.exec(message); // underline of the reported range, e.g. ^~~~~
             const word = /^[A-Za-z0-9.$]+/.exec(line.text.slice(from - line.from));
-            to = word ? from + word[0].length : Math.min(from + 1, doc.length);
+            if (caret) {
+                to = Math.min(from + caret[1].length, line.to);
+            }
+            else {
+                to = word ? from + word[0].length : Math.min(from + 1, doc.length);
+            }
         }
         const text = message.startsWith("ERROR: Parsing failed")
             ? "Syntax error (see compiled output for expected tokens)"

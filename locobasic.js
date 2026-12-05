@@ -1696,6 +1696,7 @@
 
     const CommaOpChar = "\u2192";
     const TabOpChar = "\u21D2";
+    const knownRsx = ["arc", "circle", "date", "ellipse", "geolocation", "pitch", "polygon", "rect", "say", "time"];
     const basicErrors = [
       "Improper argument",
       // 0
@@ -1833,7 +1834,18 @@
         const name = evalAnyFn(str);
         const argList = args.map(evalAnyFn);
         const argStr = argList.length ? ` ${argList.join(" ")}` : "";
-        const message = str.source.getLineAndColumnMessage();
+        const isRsx = name === "|" && args.length > 0;
+        let interval = isRsx ? str.source.coverageWith(args[0].source) : str.source;
+        if (!isRsx) {
+          for (const arg of args) {
+            const node = arg.isOptional() && arg.numChildren === 1 ? arg.child(0) : arg;
+            if (!node.isLexical() || node.ctorName !== node.sourceString.toLowerCase()) {
+              break;
+            }
+            interval = interval.coverageWith(node.source);
+          }
+        }
+        const message = interval.getLineAndColumnMessage();
         semanticsHelper.addCompileMessage(`WARNING: Not supported: ${message}`);
         return `/* not supported: ${name}${uncommentNotSupported(argStr)} */`;
       };
@@ -2776,7 +2788,6 @@ ${initialIndent}}`;
         Rsx(_rsxLit, cmd, e) {
           const cmdString = adaptIdentName(cmd.sourceString).toLowerCase();
           const rsxArgs = e.child(0)?.eval() || "";
-          const knownRsx = ["arc", "circle", "date", "ellipse", "geolocation", "pitch", "polygon", "rect", "say", "time"];
           if (!knownRsx.includes(cmdString)) {
             return notSupported(_rsxLit, cmd, e);
           }

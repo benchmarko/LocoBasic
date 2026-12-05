@@ -1,5 +1,6 @@
 export const CommaOpChar = "\u2192"; // Unicode arrow right
 export const TabOpChar = "\u21d2"; // Unicode double arrow right
+export const knownRsx = ["arc", "circle", "date", "ellipse", "geolocation", "pitch", "polygon", "rect", "say", "time"];
 export const basicErrors = [
     "Improper argument", // 0
     "Unexpected NEXT", // 1

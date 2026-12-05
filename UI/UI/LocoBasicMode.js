@@ -1,4 +1,5 @@
 import { StreamLanguage } from '@codemirror/language';
+import { knownRsx } from '../Constants';
 // eslint-disable-next-line @typescript-eslint/no-extraneous-class
 export class LocoBasicMode {
     static getMode(syntax = "loco20") {
@@ -69,6 +70,9 @@ export class LocoBasicMode {
             }
             if (ch === "?") {
                 return "keyword";
+            }
+            if (ch === "|" && stream.match(/^[A-Za-z][A-Za-z0-9]*/)) {
+                return knownRsx.includes(stream.current().slice(1).toLowerCase()) ? "keyword" : "variable"; // RSX command, e.g. |DATE
             }
             if (ch === "F" && stream.eat("N") || ch === "f" && stream.eat("n")) {
                 return "keyword";

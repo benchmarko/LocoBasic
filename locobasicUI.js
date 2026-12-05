@@ -17046,31 +17046,35 @@
     },
     "|ARC": {
       "usage": "|ARC,x,y,rx,ry,angle,large-arc-flag,sweep-flag,x,y[,fillPen]",
-      "text": "Draws an arc curve, creating shape SVG Elliptical arc curve."
+      "text": "Draws an arc curve."
     },
     "|CIRCLE": {
-      "usage": "|CIRCLE.cx,cy,r[,fillPen]",
-      "text": "Draws a circle, creating shape SVG circle."
+      "usage": "|CIRCLE,cx,cy,r[,fillPen]",
+      "text": "Draws a circle."
     },
     "|DATE": {
       "usage": "d$=SPACE$(11): |DATE,@d$",
-      "text": 'Returns a date string in the format "ww DD MM YY" (ww=day of week) from the Real Time Clock (RTC). Use the address operator `@` to denote that the result of the RSX command should be written in the variable.'
+      "text": 'Returns a date string in the format "ww DD MM YY" (ww=day of week) from the Real Time Clock (RTC).'
     },
     "|ELLIPSE": {
-      "usage": "|ELLIPSE.cx,cy,rx,ry[,fillPen]",
-      "text": "Draws an ellipse, creating shape SVG ellipse."
+      "usage": "|ELLIPSE,cx,cy,rx,ry[,fillPen]",
+      "text": "Draws an ellipse."
+    },
+    "|GEOLOCATION": {
+      "usage": "lat=0:lon=0: |GEOLOCATION,@lat,@lon",
+      "text": "Returns the geolocation in decimal format."
     },
     "|PITCH": {
       "usage": "|PITCH,n",
-      "text": "Sets the speech synthesis pitch for |SAY (1-20; default: 10)"
+      "text": "Sets the speech synthesis pitch (1-20; default: 10)."
     },
     "|POLYGON": {
       "usage": "|POLYGON,x1,y1,...,xn,yn[,fillPen]",
-      "text": "Draws a polygon, creating shape SVG polygon."
+      "text": "Draws a polygon."
     },
     "|RECT": {
       "usage": "|RECT,x,y,x2,y2[,fillPen]",
-      "text": "Draws a rectangle, creating shape SVG rect."
+      "text": "Draws a rectangle."
     },
     "|SAY": {
       "usage": '|SAY,"Hello"',
@@ -17106,43 +17110,64 @@
     }
   };
 
-  const wordRegex = /[A-Za-z][A-Za-z0-9.]*\$?/g;
+  const wordRegex = /\|[A-Za-z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9.]*\$?/g;
   const basicHover = hoverTooltip((view, pos) => {
     const line = view.state.doc.lineAt(pos);
     const offset = pos - line.from;
-    const quotesBefore = (line.text.slice(0, offset).match(/"/g) || []).length;
+    const before = line.text.slice(0, offset);
+    const quotesBefore = (before.match(/"/g) || []).length;
     if (quotesBefore % 2 === 1) {
       return null;
     }
-    for (const match of line.text.matchAll(wordRegex)) {
-      const start = match.index;
-      const end = start + match[0].length;
-      if (offset < start || offset > end) {
-        continue;
+    const withoutStrings = before.replace(/"[^"]*"/g, (m) => " ".repeat(m.length));
+    if (withoutStrings.includes("'") || /(^|[\s:])REM\b/i.test(withoutStrings)) {
+      return null;
+    }
+    const words = [...line.text.matchAll(wordRegex)].flatMap((m) => {
+      const start = m.index;
+      const word = m[0];
+      const prefix = /^(FN|fn)(?=[A-Za-z])/.exec(word);
+      if (prefix) {
+        return [
+          { text: prefix[1], start, end: start + 2 },
+          { text: word.slice(2), start: start + 2, end: start + word.length }
+        ];
       }
-      const word = match[0];
-      if (word !== word.toUpperCase() && word !== word.toLowerCase()) {
-        return null;
-      }
-      const doc = keywordDocs[word.toUpperCase()];
-      if (!doc) {
-        return null;
-      }
-      return {
-        pos: line.from + start,
-        end: line.from + end,
-        above: true,
-        create() {
-          const dom = document.createElement("div");
-          dom.className = "cm-basic-tooltip";
-          const usage = document.createElement("code");
-          usage.textContent = doc.usage;
-          const text = document.createElement("div");
-          text.textContent = doc.text;
-          dom.append(usage, text);
-          return { dom };
+      return [{ text: word, start, end: start + word.length }];
+    });
+    const index = words.findIndex((w) => offset >= w.start && offset <= w.end);
+    if (index < 0) {
+      return null;
+    }
+    const isKeywordCase = (w) => w === w.toUpperCase() || w === w.toLowerCase();
+    const maxWords = 3;
+    for (let len = maxWords; len >= 1; len--) {
+      for (let first = Math.max(0, index - len + 1); first <= index && first + len <= words.length; first++) {
+        const group = words.slice(first, first + len);
+        const adjacent = group.every((w, k) => k === 0 || /^\s+$/.test(line.text.slice(group[k - 1].end, w.start)));
+        if (!adjacent || !group.every((w) => isKeywordCase(w.text))) {
+          continue;
         }
-      };
+        const doc = keywordDocs[group.map((w) => w.text.toUpperCase()).join(" ")];
+        if (!doc) {
+          continue;
+        }
+        return {
+          pos: line.from + group[0].start,
+          end: line.from + group[group.length - 1].end,
+          above: true,
+          create() {
+            const dom = document.createElement("div");
+            dom.className = "cm-basic-tooltip";
+            const usage = document.createElement("code");
+            usage.textContent = doc.usage;
+            const text = document.createElement("div");
+            text.textContent = doc.text;
+            dom.append(usage, text);
+            return { dom };
+          }
+        };
+      }
     }
     return null;
   });
@@ -17159,8 +17184,13 @@
         const lineNo = Math.min(Math.max(Number(loc[1]), 1), doc.lines);
         const line = doc.line(lineNo);
         from = Math.min(line.from + Math.max(Number(loc[2]) - 1, 0), line.to);
+        const caret = /^\s*(\^~+)\s*$/m.exec(message);
         const word = /^[A-Za-z0-9.$]+/.exec(line.text.slice(from - line.from));
-        to = word ? from + word[0].length : Math.min(from + 1, doc.length);
+        if (caret) {
+          to = Math.min(from + caret[1].length, line.to);
+        } else {
+          to = word ? from + word[0].length : Math.min(from + 1, doc.length);
+        }
       }
       const text = message.startsWith("ERROR: Parsing failed") ? "Syntax error (see compiled output for expected tokens)" : message.replace(/^(ERROR|WARNING): /, "").trim().split("\n")[0];
       diagnostics.push({ from, to, severity, message: text });
@@ -30242,6 +30272,78 @@
     }
   }
 
+  const knownRsx = ["arc", "circle", "date", "ellipse", "geolocation", "pitch", "polygon", "rect", "say", "time"];
+  const basicErrors = [
+    "Improper argument",
+    // 0
+    "Unexpected NEXT",
+    // 1
+    "Syntax Error",
+    // 2
+    "Unexpected RETURN",
+    // 3
+    "DATA exhausted",
+    // 4
+    "Improper argument",
+    // 5
+    "Overflow",
+    // 6
+    "Memory full",
+    // 7
+    "Line does not exist",
+    // 8
+    "Subscript out of range",
+    // 9
+    "Array already dimensioned",
+    // 10
+    "Division by zero",
+    // 11
+    "Invalid direct command",
+    // 12
+    "Type mismatch",
+    // 13
+    "String space full",
+    // 14
+    "String too long",
+    // 15
+    "String expression too complex",
+    // 16
+    "Cannot CONTinue",
+    // 17
+    "Unknown user function",
+    // 18
+    "RESUME missing",
+    // 19
+    "Unexpected RESUME",
+    // 20
+    "Direct command found",
+    // 21
+    "Operand missing",
+    // 22
+    "Line too long",
+    // 23
+    "EOF met",
+    // 24
+    "File type error",
+    // 25
+    "NEXT missing",
+    // 26
+    "File already open",
+    // 27
+    "Unknown command",
+    // 28
+    "WEND missing",
+    // 29
+    "Unexpected WEND",
+    // 30
+    "File not open",
+    // 31,
+    "Broken",
+    // 32 "Broken in" (derr=146: xxx not found)
+    "Unknown error"
+    // 33...
+  ];
+
   class LocoBasicMode {
     static getMode(syntax = "loco20") {
       function words(array) {
@@ -30464,6 +30566,9 @@
         if (ch === "?") {
           return "keyword";
         }
+        if (ch === "|" && stream.match(/^[A-Za-z][A-Za-z0-9]*/)) {
+          return knownRsx.includes(stream.current().slice(1).toLowerCase()) ? "keyword" : "variable";
+        }
         if (ch === "F" && stream.eat("N") || ch === "f" && stream.eat("n")) {
           return "keyword";
         }
@@ -30498,77 +30603,6 @@
       return StreamLanguage.define(LocoBasicMode.getMode(syntax));
     }
   }
-
-  const basicErrors = [
-    "Improper argument",
-    // 0
-    "Unexpected NEXT",
-    // 1
-    "Syntax Error",
-    // 2
-    "Unexpected RETURN",
-    // 3
-    "DATA exhausted",
-    // 4
-    "Improper argument",
-    // 5
-    "Overflow",
-    // 6
-    "Memory full",
-    // 7
-    "Line does not exist",
-    // 8
-    "Subscript out of range",
-    // 9
-    "Array already dimensioned",
-    // 10
-    "Division by zero",
-    // 11
-    "Invalid direct command",
-    // 12
-    "Type mismatch",
-    // 13
-    "String space full",
-    // 14
-    "String too long",
-    // 15
-    "String expression too complex",
-    // 16
-    "Cannot CONTinue",
-    // 17
-    "Unknown user function",
-    // 18
-    "RESUME missing",
-    // 19
-    "Unexpected RESUME",
-    // 20
-    "Direct command found",
-    // 21
-    "Operand missing",
-    // 22
-    "Line too long",
-    // 23
-    "EOF met",
-    // 24
-    "File type error",
-    // 25
-    "NEXT missing",
-    // 26
-    "File already open",
-    // 27
-    "Unknown command",
-    // 28
-    "WEND missing",
-    // 29
-    "Unexpected WEND",
-    // 30
-    "File not open",
-    // 31,
-    "Broken",
-    // 32 "Broken in" (derr=146: xxx not found)
-    "Unknown error"
-    // 33...
-  ];
 
   class VmMessageHandler {
     constructor(callbacks, postMessage) {
