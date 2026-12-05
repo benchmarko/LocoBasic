@@ -4,24 +4,16 @@
 "use strict";
 
 cpcBasic.addItem("", {
-	defaultImplementation: "extended",
-	implementations: [
-		{
-			id: "extended",
-			title: "Extended",
-			source: function () { /*
-REM testpimp - Test Program Implementations
+    defaultImplementation: "extended",
+    implementations: [
+        { id: "extended", title: "Extended", source: `
+REM testpimp - Test Program Implementations (extended)
 PRINT "Extended implementation"
 PRINT "This program has multiple implementations."
-*/ }
-		},
-		{
-			id: "compact",
-			title: "Compact",
-			source: function () { /*
-REM testpimp - Test Program Implementations
+` },
+        { id: "compact", title: "Compact", source: `
+REM testpimp - Test Program Implementations (compact)
 PRINT "Compact implementation"
-*/ }
-		}
-	]
+` }
+    ]
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runInNewContext } from "node:vm";
 import { readFileSync } from "node:fs";
 import { Core } from "../src/Core";
-import type { ConfigType } from "../src/Interfaces";
+import type { ConfigType, ExampleType } from "../src/Interfaces";
 import { workerFn } from "../src/vm/VmWorker";
 
 function createCore(syntax: ConfigType["syntax"] = "loco20") {
@@ -30,11 +30,20 @@ function createCore(syntax: ConfigType["syntax"] = "loco20") {
     return new Core(config);
 }
 
-function readExampleSource(example: string) {
-    let source = "";
+function readExampleSource(exampleImp: string) {
+    const [example, implementation] = exampleImp.split("|");
+    const exampleObj = {} as ExampleType;
     runInNewContext(readFileSync(`public/examples/${example}.js`, "utf8"), {
-        cpcBasic: { addItem: (_key: string, script: string) => { source = script; } }
+        cpcBasic: { 
+            addItem: (key: string, input: string) => {
+            Core.setExampleData(exampleObj, input, implementation);
+            }
+        }
     });
+    if (implementation) {
+        expect(exampleObj.implementation).toBe(implementation);
+    }
+    const source = exampleObj.script || "";
     expect(source).not.toBe("");
     return source.replace(/^\n/, "").replace(/\n$/, "");
 }
@@ -202,8 +211,8 @@ CALL record(${input})`);
         expect(await execution).toBe(expected);
     });
 
-    it.each(["testloco", "bounce2", "lifegam2", "rectree2"])("compiles the %s example without warnings", (example) => {
-        const result = createCore().compileScript(readExampleSource(example));
+    it.each(["testloco", "bounce|loco20", "lifegame|loco20", "rectree|loco20"])("compiles the %s example without warnings", (exampleImp) => {
+        const result = createCore().compileScript(readExampleSource(exampleImp));
         expect(result.compiledScript).not.toContain("ERROR:");
         expect(result.messages).toEqual([]);
     });
@@ -235,8 +244,8 @@ CALL record(${input})`);
             return { commands, ticks };
         }
 
-        const original = await runBounce("bounce");
-        const structured = await runBounce("bounce2");
+        const original = await runBounce("bounce|extended");
+        const structured = await runBounce("bounce|loco20");
         expect(structured).toEqual(original);
         expect(structured.commands.filter(command => command[0] === "cls")).toHaveLength(43);
         expect(structured.commands.filter(command => command[0] === (hasCircle ? "circle" : "move"))).toHaveLength(172);
@@ -275,8 +284,8 @@ CALL record(${input})`);
             return { output, generations, randomCalls, ticks };
         }
 
-        const original = await runLife("lifegame");
-        const structured = await runLife("lifegam2");
+        const original = await runLife("lifegame|standard");
+        const structured = await runLife("lifegame|loco20");
         expect(structured).toEqual(original);
         expect(structured.generations).toBe(10);
         expect(structured.randomCalls).toBe(100);
@@ -287,7 +296,7 @@ CALL record(${input})`);
         async function runTree(example: string) {
             const result = createCore().compileScript(readExampleSource(example));
             expect(result.compiledScript).not.toContain("ERROR:");
-            if (example === "rectree2") {
+            if (example === "rectree|loco20") {
                 const globalDeclarations = result.compiledScript.slice(0, result.compiledScript.indexOf("async function"));
                 expect(globalDeclarations).not.toMatch(/\b(?:savedx|savedy|savedheading|depth|length|angle)\s*=/);
                 expect(result.compiledScript).toContain("let savedx = 0, savedy = 0, savedheading = 0;");
@@ -310,8 +319,8 @@ CALL record(${input})`);
             return { commands, ticks };
         }
 
-        const original = await runTree("rectree");
-        const structured = await runTree("rectree2");
+        const original = await runTree("rectree|standard");
+        const structured = await runTree("rectree|loco20");
         expect(structured).toEqual(original);
         expect(structured.commands.some(command => command[0] === "draw")).toBe(true);
         expect(structured.ticks).toBeGreaterThan(0);

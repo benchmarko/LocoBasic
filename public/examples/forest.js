@@ -8,7 +8,7 @@ REM https://rosettacode.org/wiki/Forest_fire#Locomotive_Basic
 REM GNU FDL 1.2 (https://www.gnu.org/licenses/fdl-1.2.html)
 REM modifications: delay loop; cls; removed GOTO
 MODE 1:INK 0,0:INK 1,9:INK 2,15
-pfire=0.00002:ptree=0.002
+pfire=0.0001:ptree=0.01: 'use pfire>=0.0000502 for the CPC RNG
 dimx=90:dimy=90
 DIM forest(dimx,dimy),forest2(dimx,dimy)
 '

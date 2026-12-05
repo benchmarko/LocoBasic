@@ -1255,12 +1255,12 @@ An example can provide multiple named implementations while retaining one catalo
 cpcBasic.addItem("", {
     defaultImplementation: "extended",
     implementations: [
-        { id: "extended", title: "Extended", source: function () { /*
+        { id: "extended", title: "Extended", source: `
 10 PRINT "Extended"
-*/ } },
-        { id: "compact", title: "Compact", source: function () { /*
+` },
+        { id: "compact", title: "Compact", source: `
 10 PRINT "Compact"
-*/ } }
+` }
     ]
 });
 ```

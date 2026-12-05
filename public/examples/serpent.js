@@ -2,8 +2,11 @@
 
 "use strict";
 
-cpcBasic.addItem("", `
-REM serpent2 - Serpent 2 (optimized)
+cpcBasic.addItem("", {
+    defaultImplementation: "optimized",
+    implementations: [
+        { id: "optimized", title: "Optimized", source: `
+REM serpent - Serpent (optimized)
 REM based on Serpent by T Magee, Amstrad Action, 1987
 REM serpent with ring buffer for lines
 MODE 2
@@ -36,4 +39,21 @@ END
 '   MOVE x(idx), y(idx): DRAW x2(idx), y2(idx)
 ' NEXT
 '
-`);
+` },
+        { id: "original", title: "Original", source: `
+REM serpent - Serpent (original)
+REM based on Serpent by T Magee, Amstrad Action, 1987
+REM
+MODE 2
+ORIGIN 320,200
+FOR a=0 TO 13.5 STEP 0.1
+  CLS
+  FOR b=MAX(a-2,0) TO a STEP 0.1
+    MOVE 220*SIN(b/2),98*COS(b):DRAW 200*COS(b/2),198*SIN(b)
+  NEXT
+  FRAME
+NEXT
+END
+` }
+    ]
+});

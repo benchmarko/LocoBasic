@@ -159,6 +159,24 @@ export class Core implements ICore {
         this.setExampleMap(exampleMap);
     };
 
+    public static setExampleData(example: ExampleType, input: string | (() => void) | AddItemInputType, implementation: string) {
+        if (typeof input === "object") {
+            const implementations = input.implementations.map((implementation): ExampleImplementationType => ({
+                id: implementation.id,
+                title: implementation.title,
+                script: Core.prepareInput(implementation.source)
+            }));
+            const selectedImplementation = Core.getImplementation(implementations, implementation, input.defaultImplementation);
+            example.implementations = implementations;
+            if (selectedImplementation) {
+                example.implementation = selectedImplementation.id;
+                example.script = selectedImplementation.script;
+            }
+        } else {
+            example.script = Core.prepareInput(input);
+        }
+    }
+
     public addItem = (key: string, input: string | (() => void) | AddItemInputType): void => { // need property function because we need bound "this"
         if (!key) { // maybe ""
             console.warn("addItem: no key!");
@@ -167,25 +185,11 @@ export class Core implements ICore {
 
         const example = this.getExample(key);
         if (example) {
-            if (typeof input === "object") {
-                const implementations = input.implementations.map((implementation): ExampleImplementationType => ({
-                    id: implementation.id,
-                    title: implementation.title,
-                    script: this.prepareInput(implementation.source)
-                }));
-                const selectedImplementation = Core.getImplementation(implementations, this.config.implementation, input.defaultImplementation);
-                example.implementations = implementations;
-                if (selectedImplementation) {
-                    example.implementation = selectedImplementation.id;
-                    example.script = selectedImplementation.script;
-                }
-            } else {
-                example.script = this.prepareInput(input);
-            }
+            Core.setExampleData(example, input, this.config.implementation);
         }
     };
 
-    private prepareInput(input: string | (() => void)): string {
+    private static prepareInput(input: string | (() => void)): string {
         const inputString = typeof input !== "string" ? Core.fnHereDoc(input) : input;
         return inputString.replace(/^\n/, "").replace(/\n$/, "");
     }

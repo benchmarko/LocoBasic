@@ -7,6 +7,7 @@ REM testpns - Test Page Not Supported
 REM These command and constructs are parsable but not (yet) supported
 REM (Make sure that this file can be compiled by CPCBasicTS because it is used as a test there.)
 lbasic=&8000>0: 'fast hack to detect LocoBasic
+never=0
 MODE 2
 ON ERROR GOTO 65535
 'CLS
@@ -60,8 +61,8 @@ PRINT "ASC, ";
 PRINT "ATN, ";
 '
 PRINT "AUTO, ";
-AUTO
-AUTO 100
+IF never THEN AUTO
+IF never THEN AUTO 100
 '
 ' BIN$, BORDER
 '
@@ -74,11 +75,11 @@ BORDER 5,a
 ' CALL, CAT, CHAIN, CHAIN MERGE, CHR$, CINT, CLG, CLOSEIN, CLOSEOUT, CLS, CONT, COPYCHR$, COS, CREAL, CURSOR
 '
 PRINT "CALL, ";
-CALL &A7BC
-CALL 4711,1,2,3,4
+IF never THEN CALL &A7BC
+IF never THEN CALL 4711,1,2,3,4
 '
 PRINT "CAT, ";
-CAT
+IF never THEN CAT
 '
 PRINT "CHAIN, ";
 IF lbasic THEN CHAIN "f1": CHAIN "f2" , 10: CHAIN "f3" , 10+3: CHAIN "f4" , 10+3, DELETE 100-200
@@ -275,7 +276,7 @@ a=ERL
 PRINT "ERR, ";
 a=ERR
 '
-''ERROR 7
+IF never THEN ERROR 7
 ''ERROR 5+a
 '
 PRINT "EVERY, ";
@@ -308,10 +309,10 @@ a=FRE(a$)
 ' GOSUB, GOTO, GRAPHICS PAPER, GRAPHICS PEN
 '
 PRINT "GOSUB, ";
-'''1 GOSUB a
+IF never THEN GOSUB 10010
 '
 PRINT "GOTO, ";
-'GOTO 10010
+IF never THEN GOTO 10010
 '''1 GOTO a
 '
 PRINT "GRAPHICS PAPER, ";
@@ -361,9 +362,9 @@ PRINT "INP, ";
 a=INP(&FF77)
 '
 PRINT "INPUT, ";
-''INPUT a$
-''INPUT a$,b
-''INPUT ;a$,b
+IF never THEN INPUT a$
+IF never THEN INPUT a$,b
+IF never THEN INPUT ;a$,b
 ''INPUT "para",a$,b
 ''INPUT "para";a$,b
 ''INPUT ;"para noCRLF";a$,b
@@ -406,7 +407,7 @@ PRINT "LEN, ";
 PRINT "LET, ";
 '
 PRINT "LINE INPUT, ";
-''LINE INPUT a$
+IF never THEN LINE INPUT a$
 ''LINE INPUT ;a$
 ''LINE INPUT "para",a$
 ''LINE INPUT "para";a$
@@ -505,7 +506,7 @@ PRINT
 '
 ' NEW, NEXT, NOT
 '
-''NEW
+IF never THEN NEW
 '
 PRINT "NEXT, ";
 ''NEXT b,a
@@ -642,7 +643,7 @@ IF lbasic THEN RESUME 10010
 IF lbasic THEN RESUME NEXT
 '
 PRINT "RETURN, ";
-''RETURN
+IF never THEN RETURN
 '
 PRINT "RIGHT$, ";
 '
@@ -712,7 +713,7 @@ b=4:a=SQ(b)
 PRINT "SQR, ";
 '
 PRINT "STOP, ";
-'' 'below: STOP
+IF never THEN STOP
 '
 PRINT "STR$, ";
 '
@@ -768,8 +769,8 @@ PRINT "VPOS, ";
 ' WAIT, WEND, WHILE, WIDTH, WINDOW, WINDOW SWAP, WRITE
 '
 PRINT "WAIT, ";
-''WAIT &FF34,20
-''WAIT &FF34,20,25
+IF never THEN WAIT &FF34,20
+IF never THEN WAIT &FF34,20,25
 '
 PRINT "WEND (and WHILE), ";
 '
@@ -825,7 +826,7 @@ IF lbasic THEN |REN,"file1.bas","file2.bas"
 '
 |DISC
 |USER,0
-PRINT "Completed."
+PRINT:PRINT "Completed."
 PRINT
 IF lbasic THEN PRINT "The following compile warning messages are expected..."
 END
