@@ -1,7 +1,7 @@
 import type { ActionDict, Node } from "ohm-js";
 import type { DefinedLabelEntryType, ISemantics, UsedLabelEntryType } from "./Interfaces";
 import { SemanticsHelper, VariableScopesType } from "./SemanticsHelper";
-import { CommaOpChar, TabOpChar } from "./Constants";
+import { CommaOpChar, TabOpChar, knownRsx } from "./Constants";
 
 function evalChildren(children: Node[]): string[] {
 	return children.map(child => child.eval());
@@ -85,7 +85,18 @@ function getSemanticsActions(semanticsHelper: SemanticsHelper) {
 		const argList = args.map(evalAnyFn);
 		const argStr = argList.length ? ` ${argList.join(" ")}` : "";
 
-		const message = str.source.getLineAndColumnMessage();
+		const isRsx = name === "|" && args.length > 0;
+		let interval = isRsx ? str.source.coverageWith(args[0].source) : str.source; // RSX: underline "|" and the command name
+		if (!isRsx) {
+			for (const arg of args) { // extend over following keyword words, e.g. WINDOW SWAP, ON ERROR GOTO
+				const node = arg.isOptional() && arg.numChildren === 1 ? arg.child(0) : arg;
+				if (!node.isLexical() || node.ctorName !== node.sourceString.toLowerCase()) {
+					break;
+				}
+				interval = interval.coverageWith(node.source);
+			}
+		}
+		const message = interval.getLineAndColumnMessage();
 		semanticsHelper.addCompileMessage(`WARNING: Not supported: ${message}`);
 
 		return `/* not supported: ${name}${uncommentNotSupported(argStr)} */`;
@@ -1262,8 +1273,6 @@ ${dataList.join(",\n")}
 		Rsx(_rsxLit: Node, cmd: Node, e: Node) {
 			const cmdString = adaptIdentName(cmd.sourceString).toLowerCase();
 			const rsxArgs: string = e.child(0)?.eval() || "";
-
-			const knownRsx = ["arc", "circle", "date", "ellipse", "geolocation", "pitch", "polygon", "rect", "say", "time"];
 
 			if (!knownRsx.includes(cmdString)) {
 				return notSupported(_rsxLit, cmd, e);

@@ -996,38 +996,49 @@ These are extensions to LocoBasic but can also be implemented on a real CPC with
 
 #### |ARC
 
-- `|ARC,x,y,rx,ry,angle,large-arc-flag,sweep-flag,x,y[,fillPen]` Draws an arc curve, creating shape [SVG Elliptical arc curve](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Attribute/d#elliptical_arc_curve).
+- `|ARC,x,y,rx,ry,angle,large-arc-flag,sweep-flag,x,y[,fillPen]` Draws an arc curve.
+- Creates the shape [SVG Elliptical arc curve](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Attribute/d#elliptical_arc_curve).
 - See also: [|CIRCLE](#circle), [|ELLIPSE](#ellipse), [|POLYGON](#polygon), [|RECT](#rect).
 
 #### |CIRCLE
 
-- `|CIRCLE.cx,cy,r[,fillPen]` Draws a circle, creating shape [SVG circle](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/circle).
+- `|CIRCLE,cx,cy,r[,fillPen]` Draws a circle.
+- Creates the shape [SVG circle](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/circle).
 - See also: [|ARC](#arc), [|ELLIPSE](#ellipse), [|POLYGON](#polygon), [|RECT](#rect).
 
 #### |DATE
 
-- `d$=SPACE$(11): |DATE,@d$` Returns a date string in the format "ww DD MM YY" (ww=day of week) from the Real Time Clock (RTC). Use the address operator `@` to denote that the result of the RSX command should be written in the variable.
+- `d$=SPACE$(11): |DATE,@d$` Returns a date string in the format "ww DD MM YY" (ww=day of week) from the Real Time Clock (RTC).
+- Use the address operator `@` to denote that the result of the RSX command should be written in the variable.
 - Link: [Dobbertin Smart Watch](https://www.cpcwiki.eu/index.php/Dobbertin_Smart_Watch).
 - See also: [|TIME](#time).
 
 #### |ELLIPSE
 
-- `|ELLIPSE.cx,cy,rx,ry[,fillPen]` Draws an ellipse, creating shape [SVG ellipse](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/ellipse).
+- `|ELLIPSE,cx,cy,rx,ry[,fillPen]` Draws an ellipse.
+- Creates the shape [SVG ellipse](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/ellipse).
 - `lat=0.0: lon=0.0: |GEOLOCATION,@lat,@lon` Gets the geolocation (if available).
 - See also: [|ARC](#arc), [|CIRCLE](#circle), [|POLYGON](#polygon), [|RECT](#rect).
 
+#### |GEOLOCATION
+
+- `lat=0:lon=0: |GEOLOCATION,@lat,@lon` Returns the geolocation in decimal format.
+
 #### |PITCH
 
-- `|PITCH,n` Sets the speech synthesis pitch for [|SAY](#say) (1-20; default: 10)
+- `|PITCH,n` Sets the speech synthesis pitch (1-20; default: 10).
+- See also: [|SAY](#say).
 
 #### |POLYGON
 
-- `|POLYGON,x1,y1,...,xn,yn[,fillPen]` Draws a polygon, creating shape [SVG polygon](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/polygon).
+- `|POLYGON,x1,y1,...,xn,yn[,fillPen]` Draws a polygon.
+- Creates the shape [SVG polygon](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/polygon).
 - See also: [|ARC](#arc), [|CIRCLE](#circle), [|ELLIPSE](#ellipse), [|RECT](#rect).
 
 #### |RECT
 
-- `|RECT,x,y,x2,y2[,fillPen]` Draws a rectangle, creating shape [SVG rect](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/rect).
+- `|RECT,x,y,x2,y2[,fillPen]` Draws a rectangle.
+- Creates the shape [SVG rect](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/rect).
 - See also: [|ARC](#arc), [|CIRCLE](#circle), [|ELLIPSE](#ellipse), [|POLYGON](#polygon).
 
 #### |SAY

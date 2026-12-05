@@ -1,5 +1,6 @@
 import { StreamLanguage, type StreamParser, type StringStream } from '@codemirror/language';
 import type { ConfigType } from '../Interfaces';
+import { knownRsx } from '../Constants';
 
 // CodeMirror 6 legacy stream parser defining syntax highlighting for Loco-BASIC 
 
@@ -86,6 +87,10 @@ export class LocoBasicMode {
 
             if (ch === "?") {
                 return "keyword";
+            }
+
+            if (ch === "|" && stream.match(/^[A-Za-z][A-Za-z0-9]*/)) {
+                return knownRsx.includes(stream.current().slice(1).toLowerCase()) ? "keyword" : "variable"; // RSX command, e.g. |DATE
             }
 
             if (ch === "F" && stream.eat("N") || ch === "f" && stream.eat("n")) {
