@@ -1191,7 +1191,7 @@ export class UI implements IUI {
     }
 
     private getClickedKey(e: MouseEvent): string | undefined {
-        let textNode: Node | null = null;
+        let textNode: Node;
         let offset: number;
         const docWithCaretPosition = document as Document & {
             caretPositionFromPoint?: (x: number, y: number) => {
@@ -1219,7 +1219,7 @@ export class UI implements IUI {
             return;
         }
 
-        if (textNode?.nodeType === 3) { // Check if the node is a text node
+        if (textNode.nodeType === 3) { // Check if the node is a text node
             const textContent = textNode.textContent;
             return textContent ? textContent.charAt(offset) : "";
         }
