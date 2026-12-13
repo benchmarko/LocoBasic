@@ -16,49 +16,76 @@ interface UserKeyType {
     text: string;
 }
 
+function getHtmlElement<K extends keyof HTMLElementTagNameMap>(
+    doc: Document,
+    id: string,
+    tagName: K
+): HTMLElementTagNameMap[K] {
+    const element = doc.getElementById(id);
+
+    if (!element) {
+        throw new Error(`Missing HTML element with id "${id}"`);
+    }
+    if (element.tagName.toLowerCase() !== tagName) {
+        throw new Error(`Expected <${tagName}> element with id "${id}", found <${element.tagName.toLowerCase()}>`);
+    }
+    return element as HTMLElementTagNameMap[K];
+}
+
+type RequiredInputType = "checkbox" | "range" | "text";
+
+function getInputElement(doc: Document, id: string, type: RequiredInputType): HTMLInputElement {
+    const element = getHtmlElement(doc, id, "input");
+
+    if (element.type !== type) {
+        throw new Error(`Expected <input type="${type}"> with id "${id}", found type="${element.type}"`);
+    }
+    return element;
+}
+
 function initHtmlElements() {
     const doc = window.document;
     return {
-        autoCompileInput: doc.getElementById("autoCompileInput") as HTMLInputElement,
-        autoExecuteInput: doc.getElementById("autoExecuteInput") as HTMLInputElement,
-        basicArea: doc.getElementById("basicArea") as HTMLDivElement,
-        basicEditor: doc.getElementById("basicEditor") as HTMLDivElement,
-        basicSearchButton: window.document.getElementById("basicSearchButton") as HTMLButtonElement,
-        compileButton: doc.getElementById("compileButton") as HTMLButtonElement,
-        compiledArea: doc.getElementById("compiledArea") as HTMLDivElement,
-        compiledEditor: doc.getElementById("compiledEditor") as HTMLDivElement,
-        compiledSearchButton: window.document.getElementById("compiledSearchButton") as HTMLButtonElement,
-        convertButton: doc.getElementById("convertButton") as HTMLButtonElement,
-        convertPopover: doc.getElementById("convertPopover") as HTMLSpanElement,
-        databaseSelect: doc.getElementById("databaseSelect") as HTMLSelectElement,
-        enterButton: doc.getElementById("enterButton") as HTMLButtonElement,
-        exampleSearchClearButton: doc.getElementById("exampleSearchClearButton") as HTMLButtonElement,
-        exampleSearchInput: doc.getElementById("exampleSearchInput") as HTMLInputElement,
-        exampleSelect: doc.getElementById("exampleSelect") as HTMLSelectElement,
-        implementationSelect: doc.getElementById("implementationSelect") as HTMLSelectElement,
-        executeButton: doc.getElementById("executeButton") as HTMLButtonElement,
-        exportSvgButton: doc.getElementById("exportSvgButton") as HTMLButtonElement,
-        frameInput: window.document.getElementById("frameInput") as HTMLInputElement,
-        frameInputLabelNumber: window.document.getElementById("frameInputLabelNumber") as HTMLSpanElement,
-        fullscreenButton: doc.getElementById("fullscreenButton") as HTMLButtonElement,
-        helpButton: doc.getElementById("helpButton") as HTMLButtonElement,
-        labelAddButton: doc.getElementById("labelAddButton") as HTMLButtonElement,
-        labelRemoveButton: doc.getElementById("labelRemoveButton") as HTMLButtonElement,
-        outputArea: doc.getElementById("outputArea") as HTMLDivElement,
-        outputConsoleInput: doc.getElementById("outputConsoleInput") as HTMLInputElement,
-        outputOptionsButton: doc.getElementById("outputOptionsButton") as HTMLButtonElement,
-        outputOptionsPopover: doc.getElementById("outputOptionsPopover") as HTMLSpanElement,
-        outputText: doc.getElementById("outputText") as HTMLDivElement,
-        pauseButton: doc.getElementById("pauseButton") as HTMLButtonElement,
-        resetButton: doc.getElementById("resetButton") as HTMLButtonElement,
-        resumeButton: doc.getElementById("resumeButton") as HTMLButtonElement,
-        showBasicInput: doc.getElementById("showBasicInput") as HTMLInputElement,
-        showCompiledInput: doc.getElementById("showCompiledInput") as HTMLInputElement,
-        showOutputInput: doc.getElementById("showOutputInput") as HTMLInputElement,
-        standaloneButton: doc.getElementById("standaloneButton") as HTMLButtonElement,
-        startSpeechButton: doc.getElementById("startSpeechButton") as HTMLButtonElement,
-        stopButton: doc.getElementById("stopButton") as HTMLButtonElement,
-        userKeys: doc.getElementById("userKeys") as HTMLSpanElement
+        autoCompileInput: getInputElement(doc, "autoCompileInput", "checkbox"),
+        autoExecuteInput: getInputElement(doc, "autoExecuteInput", "checkbox"),
+        basicArea: getHtmlElement(doc, "basicArea", "div"),
+        basicEditor: getHtmlElement(doc, "basicEditor", "div"),
+        basicSearchButton: getHtmlElement(doc, "basicSearchButton", "button"),
+        compileButton: getHtmlElement(doc, "compileButton", "button"),
+        compiledArea: getHtmlElement(doc, "compiledArea", "div"),
+        compiledEditor: getHtmlElement(doc, "compiledEditor", "div"),
+        compiledSearchButton: getHtmlElement(doc, "compiledSearchButton", "button"),
+        convertButton: getHtmlElement(doc, "convertButton", "button"),
+        convertPopover: getHtmlElement(doc, "convertPopover", "span"),
+        databaseSelect: getHtmlElement(doc, "databaseSelect", "select"),
+        enterButton: getHtmlElement(doc, "enterButton", "button"),
+        exampleSearchClearButton: getHtmlElement(doc, "exampleSearchClearButton", "button"),
+        exampleSearchInput: getInputElement(doc, "exampleSearchInput", "text"),
+        exampleSelect: getHtmlElement(doc, "exampleSelect", "select"),
+        implementationSelect: getHtmlElement(doc, "implementationSelect", "select"),
+        executeButton: getHtmlElement(doc, "executeButton", "button"),
+        exportSvgButton: getHtmlElement(doc, "exportSvgButton", "button"),
+        frameInput: getInputElement(doc, "frameInput", "range"),
+        frameInputLabelNumber: getHtmlElement(doc, "frameInputLabelNumber", "span"),
+        fullscreenButton: getHtmlElement(doc, "fullscreenButton", "button"),
+        helpButton: getHtmlElement(doc, "helpButton", "button"),
+        labelAddButton: getHtmlElement(doc, "labelAddButton", "button"),
+        labelRemoveButton: getHtmlElement(doc, "labelRemoveButton", "button"),
+        outputArea: getHtmlElement(doc, "outputArea", "div"),
+        outputConsoleInput: getInputElement(doc, "outputConsoleInput", "checkbox"),
+        outputOptionsButton: getHtmlElement(doc, "outputOptionsButton", "button"),
+        outputOptionsPopover: getHtmlElement(doc, "outputOptionsPopover", "span"),
+        outputText: getHtmlElement(doc, "outputText", "div"),
+        pauseButton: getHtmlElement(doc, "pauseButton", "button"),
+        resetButton: getHtmlElement(doc, "resetButton", "button"),
+        resumeButton: getHtmlElement(doc, "resumeButton", "button"),
+        showBasicInput: getInputElement(doc, "showBasicInput", "checkbox"),
+        showCompiledInput: getInputElement(doc, "showCompiledInput", "checkbox"),
+        showOutputInput: getInputElement(doc, "showOutputInput", "checkbox"),
+        standaloneButton: getHtmlElement(doc, "standaloneButton", "button"),
+        startSpeechButton: getHtmlElement(doc, "startSpeechButton", "button"),
+        stopButton: getHtmlElement(doc, "stopButton", "button"),
+        userKeys: getHtmlElement(doc, "userKeys", "div")
     };
 }
 
@@ -81,7 +108,7 @@ export class UI implements IUI {
     private locoVmWorkerName = "";
     private consoleInputKey?: (value: string | null) => void;
     private geolocationPromiseRejecter?: (value: string) => void;
-    private htmlElements: ReturnType<typeof initHtmlElements>;
+    private readonly htmlElements: ReturnType<typeof initHtmlElements>;
     private openedPopover?: HTMLSpanElement;
     private keyMap: Record<string, string> = {
         "ArrowUp-ArrowUp": "\xf0",

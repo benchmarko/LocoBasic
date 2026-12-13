@@ -5,10 +5,74 @@ import type { StringStream } from '@codemirror/language';
 import type { ConfigType } from '../src/Interfaces';
 //import path from 'path';
 
+const elementTags: Record<string, string> = {
+  autoCompileInput: 'input',
+  autoExecuteInput: 'input',
+  basicArea: 'div',
+  basicEditor: 'div',
+  basicSearchButton: 'button',
+  compileButton: 'button',
+  compiledArea: 'div',
+  compiledEditor: 'div',
+  compiledSearchButton: 'button',
+  convertButton: 'button',
+  convertPopover: 'span',
+  databaseSelect: 'select',
+  enterButton: 'button',
+  exampleSearchClearButton: 'button',
+  exampleSearchInput: 'input',
+  exampleSelect: 'select',
+  implementationSelect: 'select',
+  executeButton: 'button',
+  exportSvgButton: 'button',
+  frameInput: 'input',
+  frameInputLabelNumber: 'span',
+  fullscreenButton: 'button',
+  helpButton: 'button',
+  labelAddButton: 'button',
+  labelRemoveButton: 'button',
+  outputArea: 'div',
+  outputConsoleInput: 'input',
+  outputOptionsButton: 'button',
+  outputOptionsPopover: 'span',
+  outputText: 'div',
+  pauseButton: 'button',
+  resetButton: 'button',
+  resumeButton: 'button',
+  showBasicInput: 'input',
+  showCompiledInput: 'input',
+  showOutputInput: 'input',
+  standaloneButton: 'button',
+  startSpeechButton: 'button',
+  stopButton: 'button',
+  userKeys: 'div'
+};
+
+const inputTypes: Record<string, string> = {
+  autoCompileInput: 'checkbox',
+  autoExecuteInput: 'checkbox',
+  exampleSearchInput: 'text',
+  frameInput: 'range',
+  outputConsoleInput: 'checkbox',
+  showBasicInput: 'checkbox',
+  showCompiledInput: 'checkbox',
+  showOutputInput: 'checkbox'
+};
+
+function mockHtmlElement(tagName: string, type?: string): HTMLElement {
+  const element = { tagName } as HTMLElement;
+  if (type !== undefined) {
+    Object.assign(element, { type });
+  }
+  return element;
+}
+
 (globalThis as any).window = { // eslint-disable-line @typescript-eslint/no-explicit-any
   document: {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    getElementById: (_elementId: string) => { return {} as HTMLElement; }
+    getElementById: (elementId: string) => {
+      const tagName = elementTags[elementId];
+      return tagName ? mockHtmlElement(tagName.toUpperCase(), inputTypes[elementId]) : null;
+    }
   } as Document
 } as Window;
 
@@ -17,6 +81,24 @@ describe('UI Class', () => {
     expect(() => {
       new UI();
     }).not.toThrow();
+  });
+
+  it('should throw when a required element is missing', () => {
+    vi.spyOn(window.document, 'getElementById').mockReturnValueOnce(null);
+
+    expect(() => new UI()).toThrow('Missing HTML element with id "autoCompileInput"');
+  });
+
+  it('should throw when an element has the wrong tag', () => {
+    vi.spyOn(window.document, 'getElementById').mockReturnValueOnce({ tagName: 'DIV' } as HTMLElement);
+
+    expect(() => new UI()).toThrow('Expected <input> element with id "autoCompileInput", found <div>');
+  });
+
+  it('should throw when an input has the wrong type', () => {
+    vi.spyOn(window.document, 'getElementById').mockReturnValueOnce(mockHtmlElement('INPUT', 'text'));
+
+    expect(() => new UI()).toThrow('Expected <input type="checkbox"> with id "autoCompileInput", found type="text"');
   });
 
   it('UI should be a class or constructor function', () => {
@@ -35,6 +117,7 @@ describe('UI Class', () => {
 
 describe('Program key controls', () => {
   interface MockElement {
+    tagName: string;
     children: MockElement[];
     hidden: boolean;
     disabled: boolean;
@@ -51,14 +134,15 @@ describe('Program key controls', () => {
     removeEventListener: ReturnType<typeof vi.fn>;
   }
 
-  function mockElement(): MockElement {
+  function mockElement(tagName = 'button', type = ''): MockElement {
     const attributes = new Map<string, string>();
     const children: MockElement[] = [];
     return {
+      tagName: tagName.toUpperCase(),
       children,
       hidden: true,
       disabled: false,
-      type: '',
+      type,
       textContent: '',
       title: '',
       get childElementCount() { return children.length; },
@@ -76,7 +160,7 @@ describe('Program key controls', () => {
     const elements: Record<string, ReturnType<typeof mockElement>> = {};
     vi.stubGlobal('window', {
       document: {
-        getElementById: (name: string) => elements[name] ??= mockElement(),
+        getElementById: (name: string) => elements[name] ??= mockElement(elementTags[name], inputTypes[name]),
         createElement: () => mockElement()
       }
     });
