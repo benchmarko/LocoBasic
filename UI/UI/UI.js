@@ -1008,7 +1008,7 @@ export class UI {
         }
     }
     getClickedKey(e) {
-        let textNode = null;
+        let textNode;
         let offset;
         const docWithCaretPosition = document;
         if (docWithCaretPosition.caretPositionFromPoint) {
@@ -1031,7 +1031,7 @@ export class UI {
         else {
             return;
         }
-        if (textNode?.nodeType === 3) { // Check if the node is a text node
+        if (textNode.nodeType === 3) { // Check if the node is a text node
             const textContent = textNode.textContent;
             return textContent ? textContent.charAt(offset) : "";
         }

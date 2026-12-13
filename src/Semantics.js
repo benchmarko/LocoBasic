@@ -640,12 +640,15 @@ ${dataList.join(",\n")}
             const endExpression = end.eval();
             const stepExpression = step.child(0)?.eval() || "1";
             const stepAsNumber = Number(stepExpression);
-            let comparisonStatement = "";
+            let comparisonStatement;
             if (isNaN(stepAsNumber)) {
                 comparisonStatement = `${stepExpression} >= 0 ? ${variableExpression} <= ${endExpression} : ${variableExpression} >= ${endExpression}`;
             }
+            else if (stepAsNumber >= 0) {
+                comparisonStatement = `${variableExpression} <= ${endExpression}`;
+            }
             else {
-                comparisonStatement = stepAsNumber >= 0 ? `${variableExpression} <= ${endExpression}` : `${variableExpression} >= ${endExpression}`;
+                comparisonStatement = `${variableExpression} >= ${endExpression}`;
             }
             semanticsHelper.addIndent(2);
             const result = `for (${variableExpression} = ${startExpression}; ${comparisonStatement}; ${variableExpression} += ${stepExpression}) {`;
@@ -1324,16 +1327,8 @@ ${dataList.join(",\n")}
             const isStringIdent = identStr.endsWith("$");
             const valueStr = isStringIdent ? ', ""' : "";
             const indicesStr2 = isMultiDimensional ? `[${indicesStr}]` : indicesStr;
-            let instr = "dim1";
-            if (isMultiDimensional) {
-                instr = "dim";
-            }
-            else if (!isStringIdent && semanticsHelper.getVarLetterType(identStr) === "I") { // defint seen?
-                instr = "dim1i16";
-            }
-            else {
-                instr = "dim1";
-            }
+            const instr = isMultiDimensional ? "dim" :
+                !isStringIdent && semanticsHelper.getVarLetterType(identStr) === "I" ? "dim1i16" : "dim1";
             semanticsHelper.addInstr(instr);
             return `${identStr} = ${instr}(${indicesStr2}${valueStr})`;
         },
