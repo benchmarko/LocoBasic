@@ -3,49 +3,66 @@ import { javascript } from "@codemirror/lang-javascript";
 import { Editor } from "./Editor";
 import { LocoBasicMode } from "./LocoBasicMode";
 import { VmMain } from "./VmMain";
+function getHtmlElement(doc, id, tagName) {
+    const element = doc.getElementById(id);
+    if (!element) {
+        throw new Error(`Missing HTML element with id "${id}"`);
+    }
+    if (element.tagName.toLowerCase() !== tagName) {
+        throw new Error(`Expected <${tagName}> element with id "${id}", found <${element.tagName.toLowerCase()}>`);
+    }
+    return element;
+}
+function getInputElement(doc, id, type) {
+    const element = getHtmlElement(doc, id, "input");
+    if (element.type !== type) {
+        throw new Error(`Expected <input type="${type}"> with id "${id}", found type="${element.type}"`);
+    }
+    return element;
+}
 function initHtmlElements() {
     const doc = window.document;
     return {
-        autoCompileInput: doc.getElementById("autoCompileInput"),
-        autoExecuteInput: doc.getElementById("autoExecuteInput"),
-        basicArea: doc.getElementById("basicArea"),
-        basicEditor: doc.getElementById("basicEditor"),
-        basicSearchButton: window.document.getElementById("basicSearchButton"),
-        compileButton: doc.getElementById("compileButton"),
-        compiledArea: doc.getElementById("compiledArea"),
-        compiledEditor: doc.getElementById("compiledEditor"),
-        compiledSearchButton: window.document.getElementById("compiledSearchButton"),
-        convertButton: doc.getElementById("convertButton"),
-        convertPopover: doc.getElementById("convertPopover"),
-        databaseSelect: doc.getElementById("databaseSelect"),
-        enterButton: doc.getElementById("enterButton"),
-        exampleSearchClearButton: doc.getElementById("exampleSearchClearButton"),
-        exampleSearchInput: doc.getElementById("exampleSearchInput"),
-        exampleSelect: doc.getElementById("exampleSelect"),
-        implementationSelect: doc.getElementById("implementationSelect"),
-        executeButton: doc.getElementById("executeButton"),
-        exportSvgButton: doc.getElementById("exportSvgButton"),
-        frameInput: window.document.getElementById("frameInput"),
-        frameInputLabelNumber: window.document.getElementById("frameInputLabelNumber"),
-        fullscreenButton: doc.getElementById("fullscreenButton"),
-        helpButton: doc.getElementById("helpButton"),
-        labelAddButton: doc.getElementById("labelAddButton"),
-        labelRemoveButton: doc.getElementById("labelRemoveButton"),
-        outputArea: doc.getElementById("outputArea"),
-        outputConsoleInput: doc.getElementById("outputConsoleInput"),
-        outputOptionsButton: doc.getElementById("outputOptionsButton"),
-        outputOptionsPopover: doc.getElementById("outputOptionsPopover"),
-        outputText: doc.getElementById("outputText"),
-        pauseButton: doc.getElementById("pauseButton"),
-        resetButton: doc.getElementById("resetButton"),
-        resumeButton: doc.getElementById("resumeButton"),
-        showBasicInput: doc.getElementById("showBasicInput"),
-        showCompiledInput: doc.getElementById("showCompiledInput"),
-        showOutputInput: doc.getElementById("showOutputInput"),
-        standaloneButton: doc.getElementById("standaloneButton"),
-        startSpeechButton: doc.getElementById("startSpeechButton"),
-        stopButton: doc.getElementById("stopButton"),
-        userKeys: doc.getElementById("userKeys")
+        autoCompileInput: getInputElement(doc, "autoCompileInput", "checkbox"),
+        autoExecuteInput: getInputElement(doc, "autoExecuteInput", "checkbox"),
+        basicArea: getHtmlElement(doc, "basicArea", "div"),
+        basicEditor: getHtmlElement(doc, "basicEditor", "div"),
+        basicSearchButton: getHtmlElement(doc, "basicSearchButton", "button"),
+        compileButton: getHtmlElement(doc, "compileButton", "button"),
+        compiledArea: getHtmlElement(doc, "compiledArea", "div"),
+        compiledEditor: getHtmlElement(doc, "compiledEditor", "div"),
+        compiledSearchButton: getHtmlElement(doc, "compiledSearchButton", "button"),
+        convertButton: getHtmlElement(doc, "convertButton", "button"),
+        convertPopover: getHtmlElement(doc, "convertPopover", "span"),
+        databaseSelect: getHtmlElement(doc, "databaseSelect", "select"),
+        enterButton: getHtmlElement(doc, "enterButton", "button"),
+        exampleSearchClearButton: getHtmlElement(doc, "exampleSearchClearButton", "button"),
+        exampleSearchInput: getInputElement(doc, "exampleSearchInput", "text"),
+        exampleSelect: getHtmlElement(doc, "exampleSelect", "select"),
+        implementationSelect: getHtmlElement(doc, "implementationSelect", "select"),
+        executeButton: getHtmlElement(doc, "executeButton", "button"),
+        exportSvgButton: getHtmlElement(doc, "exportSvgButton", "button"),
+        frameInput: getInputElement(doc, "frameInput", "range"),
+        frameInputLabelNumber: getHtmlElement(doc, "frameInputLabelNumber", "span"),
+        fullscreenButton: getHtmlElement(doc, "fullscreenButton", "button"),
+        helpButton: getHtmlElement(doc, "helpButton", "button"),
+        labelAddButton: getHtmlElement(doc, "labelAddButton", "button"),
+        labelRemoveButton: getHtmlElement(doc, "labelRemoveButton", "button"),
+        outputArea: getHtmlElement(doc, "outputArea", "div"),
+        outputConsoleInput: getInputElement(doc, "outputConsoleInput", "checkbox"),
+        outputOptionsButton: getHtmlElement(doc, "outputOptionsButton", "button"),
+        outputOptionsPopover: getHtmlElement(doc, "outputOptionsPopover", "span"),
+        outputText: getHtmlElement(doc, "outputText", "div"),
+        pauseButton: getHtmlElement(doc, "pauseButton", "button"),
+        resetButton: getHtmlElement(doc, "resetButton", "button"),
+        resumeButton: getHtmlElement(doc, "resumeButton", "button"),
+        showBasicInput: getInputElement(doc, "showBasicInput", "checkbox"),
+        showCompiledInput: getInputElement(doc, "showCompiledInput", "checkbox"),
+        showOutputInput: getInputElement(doc, "showOutputInput", "checkbox"),
+        standaloneButton: getHtmlElement(doc, "standaloneButton", "button"),
+        startSpeechButton: getHtmlElement(doc, "startSpeechButton", "button"),
+        stopButton: getHtmlElement(doc, "stopButton", "button"),
+        userKeys: getHtmlElement(doc, "userKeys", "div")
     };
 }
 const escapeText = (str) => str.replace(/&/g, "&amp;").replace(/</g, "&lt;");

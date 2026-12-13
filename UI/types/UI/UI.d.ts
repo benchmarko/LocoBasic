@@ -22,7 +22,7 @@ export declare class UI implements IUI {
     private locoVmWorkerName;
     private consoleInputKey?;
     private geolocationPromiseRejecter?;
-    private htmlElements;
+    private readonly htmlElements;
     private openedPopover?;
     private keyMap;
     constructor();
