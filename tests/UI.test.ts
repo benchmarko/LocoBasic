@@ -224,7 +224,7 @@ describe('LocoBasic syntax highlighting', () => {
     if (!mode.startState) {
       throw new Error('LocoBasic mode must initialize tokenizer state');
     }
-    const state = mode.startState();
+    const state = mode.startState(4);
     const stream = {
       eatSpace: () => false,
       next: () => word[0],
