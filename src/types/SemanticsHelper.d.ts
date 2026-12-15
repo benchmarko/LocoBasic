@@ -1,10 +1,10 @@
-import type { DefinedLabelEntryType, InstrMapType, UsedLabelEntryType, VmInstructionName } from "./Interfaces";
+import type { DefinedLabelEntryType, InstrMapType, UsedLabelsType, VmInstructionName } from "./Interfaces";
 interface VariableEntryType {
     count: number;
     type: string;
 }
 type VariableScopesEntryType = Record<string, number>;
-export type VariableScopesType = Record<string, VariableScopesEntryType>;
+export type VariableScopesType = Partial<Record<string, VariableScopesEntryType>>;
 export declare class SemanticsHelper {
     private lineIndex;
     private indent;
@@ -60,14 +60,14 @@ export declare class SemanticsHelper {
     addDefinedLabel(label: string, line: number): void;
     getDefinedLabels(): DefinedLabelEntryType[];
     addUsedLabel(label: string, type: string): void;
-    getUsedLabels(): Record<string, Record<string, UsedLabelEntryType>>;
+    getUsedLabels(): UsedLabelsType;
     getInstrMap(): InstrMapType;
     addInstr(name: VmInstructionName): number;
     getVariables(): string[];
     private createVariableOrCount;
     getVariable(name: string, type?: string): string;
-    getVariableEntry(name: string): VariableEntryType;
-    getVariableScopes(): VariableScopesType;
+    getVariableEntry(name: string): VariableEntryType | undefined;
+    getVariableScopes(): Partial<Partial<Record<string, VariableScopesEntryType>>>;
     setCurrentFunction(label: string): void;
     setDefContextStatus(status: string): void;
     setVarLetterTypes(letters: string[], type: string): void;

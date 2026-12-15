@@ -1,8 +1,12 @@
 import type { ICore, IUI, NodeWorkerFnType } from "../Interfaces";
 declare global {
     interface Window {
-        locoVmWorker: NodeWorkerFnType;
+        locoVmWorker?: NodeWorkerFnType;
     }
+}
+interface UserKeyType {
+    code: number;
+    text: string;
 }
 export declare class UI implements IUI {
     private core?;
@@ -89,6 +93,7 @@ export declare class UI implements IUI {
     private onLabelRemoveButtonClick;
     private onBasicTextChange;
     private getExampleScript;
+    private getLoadedExampleScript;
     private setImplementationSelectOptions;
     private onImplementationSelectChange;
     private onExampleSelectChange;
@@ -115,7 +120,8 @@ export declare class UI implements IUI {
     private createMessageHandlerCallbacks;
     onWindowLoadContinue(core: ICore, locoVmWorkerName: string): void;
     testGetMethods: () => {
-        parseUserKeys: typeof UI.parseUserKeys;
+        parseUserKeys: (source: string) => UserKeyType[];
     };
 }
+export {};
 //# sourceMappingURL=UI.d.ts.map

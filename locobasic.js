@@ -1482,28 +1482,30 @@
         this.routineFunctions[name.toLowerCase()] = true;
       }
       isRoutineFunction(name) {
-        return Boolean(this.routineFunctions[name.toLowerCase()]);
+        return this.routineFunctions[name.toLowerCase()] ?? false;
       }
       isRoutineScope(name) {
         return name.startsWith("routine:");
       }
       addRoutineParameter(name) {
+        var _a, _b, _c, _d;
         name = name.toLowerCase();
-        this.routineLocals[this.currentRoutineName][name] = true;
-        this.routineParameters[this.currentRoutineName][name] = true;
+        ((_a = this.routineLocals)[_b = this.currentRoutineName] ?? (_a[_b] = {}))[name] = true;
+        ((_c = this.routineParameters)[_d = this.currentRoutineName] ?? (_c[_d] = {}))[name] = true;
         this.createVariableOrCount(name, name.endsWith("$") ? "S" : "", this.currentFunction);
       }
       addSharedVariable(name, type = "") {
+        var _a, _b;
         if (!this.currentRoutineKind) {
           this.addCompileMessage("ERROR: SHARED is only valid inside a FUNCTION or SUB.");
           return;
         }
         name = name.toLowerCase();
-        this.routineShared[this.currentRoutineName][name] = true;
+        ((_a = this.routineShared)[_b = this.currentRoutineName] ?? (_a[_b] = {}))[name] = true;
         this.createVariableOrCount(name, type || (name.endsWith("$") ? "S" : ""), "");
       }
       getRoutineLocalVariables(name) {
-        return Object.keys(this.routineLocals[name] || {}).filter(
+        return Object.keys(this.routineLocals[name] ?? {}).filter(
           (variableName) => !this.routineParameters[name]?.[variableName] && !this.routineShared[name]?.[variableName]
         );
       }
@@ -1545,14 +1547,9 @@
         return this.definedLabels;
       }
       addUsedLabel(label, type) {
-        if (!this.usedLabels[type]) {
-          this.usedLabels[type] = {};
-        }
-        const usedLabelsForType = this.usedLabels[type];
-        usedLabelsForType[label] = usedLabelsForType[label] || {
-          count: 0
-        };
-        usedLabelsForType[label].count = (usedLabelsForType[label].count || 0) + 1;
+        const usedLabelsForType = this.usedLabels[type] ?? (this.usedLabels[type] = {});
+        const usedLabel = usedLabelsForType[label] ?? (usedLabelsForType[label] = { count: 0 });
+        usedLabel.count += 1;
       }
       getUsedLabels() {
         return this.usedLabels;
@@ -1568,26 +1565,25 @@
         return Object.keys(this.variables);
       }
       createVariableOrCount(name, type, scope = this.currentFunction) {
-        if (!this.variables[name]) {
+        const variable = this.variables[name];
+        if (!variable) {
           this.variables[name] = {
             count: 1,
             type
           };
         } else {
-          this.variables[name].count += 1;
-          if (type !== this.variables[name].type) {
-            console.warn(`Var type changed for '${name}': ${this.variables[name].type} => ${type}`);
+          variable.count += 1;
+          if (type !== variable.type) {
+            console.warn(`Var type changed for '${name}': ${variable.type} => ${type}`);
             this.addCompileMessage(`WARNING: Variable has plain and array type: ${name}`);
-            this.variables[name].type = type;
+            variable.type = type;
           }
         }
-        if (!this.variableScopes[name]) {
-          this.variableScopes[name] = {};
-        }
-        const variableScope = this.variableScopes[name];
+        const variableScope = this.variableScopes[name] ?? (this.variableScopes[name] = {});
         variableScope[scope] = (variableScope[scope] || 0) + 1;
       }
       getVariable(name, type = "") {
+        var _a, _b;
         name = name.toLowerCase();
         const matches = name.match(/\/\* not supported: [%|!] \*\//);
         if (matches) {
@@ -1608,7 +1604,7 @@
             if (this.routineShared[this.currentRoutineName]?.[name]) {
               this.createVariableOrCount(name, type, "");
             } else {
-              this.routineLocals[this.currentRoutineName][name] = true;
+              ((_a = this.routineLocals)[_b = this.currentRoutineName] ?? (_a[_b] = {}))[name] = true;
               this.createVariableOrCount(name, type, this.currentFunction);
             }
           } else {
@@ -1768,15 +1764,40 @@
       // 33...
     ];
 
+    function evalResult(node) {
+      const evaluate = node.eval;
+      return evaluate.call(node);
+    }
+    function evalString(node) {
+      const result = evalResult(node);
+      if (typeof result !== "string") {
+        throw new TypeError("Expected semantic evaluation to return a string");
+      }
+      return result;
+    }
+    function evalOptionalString(node) {
+      if (!node) {
+        return void 0;
+      }
+      const result = evalResult(node);
+      if (result === void 0 || typeof result === "string") {
+        return result;
+      }
+      throw new TypeError("Expected semantic evaluation to return a string or undefined");
+    }
+    function isLexicalNode(node) {
+      const lexicalNode = node;
+      return lexicalNode.isLexical();
+    }
     function evalChildren(children) {
-      return children.map((child) => child.eval());
+      return children.map(evalString);
     }
     function evalOptionalArg(arg) {
-      const argEval = arg.child(0)?.eval();
+      const argEval = evalOptionalString(arg.child(0));
       return argEval !== void 0 ? `, ${argEval}` : "";
     }
     function createComparisonExpression(a, op, b) {
-      return `-(${a.eval()} ${op} ${b.eval()})`;
+      return `-(${evalString(a)} ${op} ${evalString(b)})`;
     }
     function expandLetterRanges(lettersAndRanges) {
       const letters = lettersAndRanges.flatMap(
@@ -1792,23 +1813,23 @@
       const drawMovePlot = (lit, x, _comma1, y, _comma2, pen, _comma3, mode) => {
         const command = lit.sourceString.toLowerCase();
         semanticsHelper.addInstr(command);
-        const modeStr = mode.child(0) ? notSupported(mode.child(0)) : "";
-        return `${command}(${x.eval()}, ${y.eval()}${evalOptionalArg(pen)}${modeStr})`;
+        const modeStr = mode.numChildren > 0 ? notSupported(mode.child(0)) : "";
+        return `${command}(${evalString(x)}, ${evalString(y)}${evalOptionalArg(pen)}${modeStr})`;
       };
       const cosSinTan = (lit, _open, num, _close) => {
         const func = lit.sourceString.toLowerCase();
         semanticsHelper.addInstr(func);
         if (!semanticsHelper.getDeg()) {
-          return `${func}(${num.eval()})`;
+          return `${func}(${evalString(num)})`;
         }
         semanticsHelper.addInstr("toRad");
-        return `${func}(toRad(${num.eval()}))`;
+        return `${func}(toRad(${evalString(num)}))`;
       };
       const loopBlock = (startNode, content, separator, endNode) => {
-        const startStr = startNode.eval();
+        const startStr = evalString(startNode);
         const contentStr = evalChildren(content.children).join(";");
-        const endStr = endNode.eval();
-        let separatorStr = separator.eval();
+        const endStr = evalString(endNode);
+        let separatorStr = evalString(separator);
         if (contentStr && !contentStr.endsWith("}")) {
           separatorStr = ";" + separatorStr;
         }
@@ -1824,10 +1845,10 @@
       const evalAnyFn = (arg) => {
         if (arg.isIteration()) {
           return arg.children.map(evalAnyFn).join(",");
-        } else if (arg.isLexical() || arg.isTerminal()) {
+        } else if (isLexicalNode(arg) || arg.isTerminal()) {
           return arg.sourceString;
         }
-        const argStr = arg.eval();
+        const argStr = evalString(arg);
         return uncommentNotSupported(argStr);
       };
       const notSupported = (str, ...args) => {
@@ -1839,7 +1860,7 @@
         if (!isRsx) {
           for (const arg of args) {
             const node = arg.isOptional() && arg.numChildren === 1 ? arg.child(0) : arg;
-            if (!node.isLexical() || node.ctorName !== node.sourceString.toLowerCase()) {
+            if (!isLexicalNode(node) || node.ctorName !== node.sourceString.toLowerCase()) {
               break;
             }
             interval = interval.coverageWith(node.source);
@@ -1874,7 +1895,7 @@
             const indentStr = " ".repeat(indent);
             const funcVars = [];
             for (const varName of variableList) {
-              const usage = variableScopes[varName];
+              const usage = variableScopes[varName] ?? {};
               const nonRoutineScopes = Object.keys(usage).filter((scope) => !semanticsHelper.isRoutineScope(scope));
               if (usage[subroutineStart.label] && nonRoutineScopes.length === 1) {
                 funcVars.push(varName);
@@ -1951,7 +1972,7 @@ ${indentStr}  let ` + funcVars.map((v) => semanticsHelper.getVariableEntry(v)?.t
         const initialIndent = semanticsHelper.getIndentStr();
         semanticsHelper.addIndent(2);
         const increasedIndent = semanticsHelper.getIndentStr();
-        const condition = condExp.eval();
+        const condition = evalString(condExp);
         const thenBody = evalChildren(thenContent.children).join("");
         let result = `if (${condition}) {
 ${increasedIndent}${thenBody}`;
@@ -1971,7 +1992,7 @@ ${initialIndent}}`;
           const variableList = semanticsHelper.getVariables();
           const variableScopes = semanticsHelper.getVariableScopes();
           const globalVars = variableList.filter((varName) => {
-            const usage = variableScopes[varName];
+            const usage = variableScopes[varName] ?? {};
             const nonRoutineScopes = Object.keys(usage).filter((scope) => !semanticsHelper.isRoutineScope(scope));
             return usage[""] || nonRoutineScopes.length > 1;
           });
@@ -2018,7 +2039,7 @@ ${dataList.join(",\n")}
           const libraryFunctions = Object.keys(instrMap).sort();
           const codeLines = [
             '"use strict";',
-            libraryFunctions ? `const {${libraryFunctions.join(", ")}} = _o;` : "",
+            libraryFunctions.length ? `const {${libraryFunctions.join(", ")}} = _o;` : "",
             dataList.length ? "_defineData();" : "",
             variableDeclarations,
             ...lineList.filter((line) => line.trimEnd() !== ""),
@@ -2047,7 +2068,7 @@ ${dataList.join(",\n")}
               semanticsHelper.setCurrentFunction(labelString);
             }
           }
-          const lineStr = stmts.eval();
+          const lineStr = evalString(stmts);
           if (colons2.children.length) {
             notSupported(colons2);
           }
@@ -2068,24 +2089,24 @@ ${dataList.join(",\n")}
           if (colons1.children.length) {
             notSupported(colons1);
           }
-          if (colons2.child(0)?.children.length > 1) {
+          if (colons2.numChildren > 0 && colons2.child(0).children.length > 1) {
             notSupported(colons2.child(0));
           }
-          const statements = [stmt.eval(), ...evalChildren(stmts.children)];
+          const statements = [evalString(stmt), ...evalChildren(stmts.children)];
           return statements.reduce((acc, current) => acc.endsWith("{") ? `${acc} ${current}` : `${acc}; ${current}`);
         },
         ArrayAssign(ident, _op, e) {
-          return `${ident.eval()} = ${e.eval()}`;
+          return `${evalString(ident)} = ${evalString(e)}`;
         },
         Assign(ident, _op, e) {
-          const variableName = ident.eval();
+          const variableName = evalString(ident);
           const resolvedVariableName = semanticsHelper.getVariable(variableName);
-          const value = e.eval();
+          const value = evalString(e);
           return `${resolvedVariableName} = ${value}`;
         },
         LoopBlockContent(separator, stmts) {
-          const separatorStr = separator?.child(0)?.eval() || "";
-          const lineStr = stmts.eval();
+          const separatorStr = evalOptionalString(separator.child(0)) || "";
+          const lineStr = evalString(stmts);
           return `${separatorStr}${lineStr}`;
         },
         LoopBlockSeparator_colon(colons) {
@@ -2101,48 +2122,48 @@ ${dataList.join(",\n")}
         },
         Abs(_absLit, _open, e, _close) {
           semanticsHelper.addInstr("abs");
-          return `abs(${e.eval()})`;
+          return `abs(${evalString(e)})`;
         },
         AddressOf(op, ident) {
           return notSupported(op, ident) + "0";
         },
         After(_afterLit, e1, _comma1, e2, _gosubLit, label) {
           semanticsHelper.addInstr("after");
-          const timeout = e1.eval();
-          const timer = e2.child(0)?.eval() || 0;
+          const timeout = evalString(e1);
+          const timer = evalOptionalString(e2.child(0)) || 0;
           const labelString = label.sourceString;
           semanticsHelper.addUsedLabel(labelString, "gosub");
-          return `after(${timeout}, ${timer}, _${labelString})`;
+          return `after(${timeout}, ${String(timer)}, _${labelString})`;
         },
         Asc(_ascLit, _open, str, _close) {
           semanticsHelper.addInstr("asc");
-          return `asc(${str.eval()})`;
+          return `asc(${evalString(str)})`;
         },
         Atn(_atnLit, _open, num, _close) {
           semanticsHelper.addInstr("atn");
           if (!semanticsHelper.getDeg()) {
-            return `atn(${num.eval()})`;
+            return `atn(${evalString(num)})`;
           }
           semanticsHelper.addInstr("toDeg");
-          return `toDeg(atn(${num.eval()}))`;
+          return `toDeg(atn(${evalString(num)}))`;
         },
         Auto(lit, label, comma, step) {
           return notSupported(lit, label, comma, step);
         },
         BinS(_binLit, _open, num, _comma, pad, _close) {
           semanticsHelper.addInstr("bin$");
-          return `bin$(${num.eval()}${evalOptionalArg(pad)})`;
+          return `bin$(${evalString(num)}${evalOptionalArg(pad)})`;
         },
         Border(lit, num, comma, num2) {
           return notSupported(lit, num, comma, num2);
         },
         Call_routine(_callLit, name, args) {
           semanticsHelper.reportSyntaxExtension("CALL procedure", _callLit.source.getLineAndColumnMessage());
-          const argumentString = args.child(0)?.eval() || "()";
-          return `await sub_${name.eval().toLowerCase()}${argumentString}`;
+          const argumentString = evalOptionalString(args.child(0)) || "()";
+          return `await sub_${evalString(name).toLowerCase()}${argumentString}`;
         },
         Call_machine(lit, args) {
-          const num = Number(args.asIteration().child(0).eval());
+          const num = Number(evalString(args.asIteration().child(0)));
           let result = "";
           switch (num) {
             case 47878:
@@ -2164,11 +2185,11 @@ ${dataList.join(",\n")}
         },
         ChrS(_chrLit, _open, e, _close) {
           semanticsHelper.addInstr("chr$");
-          return `chr$(${e.eval()})`;
+          return `chr$(${evalString(e)})`;
         },
         Cint(_cintLit, _open, e, _close) {
           semanticsHelper.addInstr("cint");
-          return `cint(${e.eval()})`;
+          return `cint(${evalString(e)})`;
         },
         Clear_clear: notSupported,
         Clear_input(_lit, _inputLit) {
@@ -2182,7 +2203,7 @@ ${dataList.join(",\n")}
         Closeout: notSupported,
         Cls(_clsLit, stream) {
           semanticsHelper.addInstr("cls");
-          const streamStr = stream.child(0)?.eval() || "";
+          const streamStr = evalOptionalString(stream.child(0)) || "";
           return `cls(${streamStr})`;
         },
         Comment(_commentLit, remain) {
@@ -2195,7 +2216,7 @@ ${dataList.join(",\n")}
         Cos: cosSinTan,
         Creal(_lit, _open, num, _close) {
           semanticsHelper.addInstr("creal");
-          return `creal(${num.eval()})`;
+          return `creal(${evalString(num)})`;
         },
         Cursor(lit, num, comma, num2) {
           return notSupported(lit, num, comma, num2);
@@ -2217,10 +2238,10 @@ ${dataList.join(",\n")}
         },
         DecS(_decLit, _open, num, _comma, format, _close) {
           semanticsHelper.addInstr("dec$");
-          return `dec$(${num.eval()}, ${format.eval()})`;
+          return `dec$(${evalString(num)}, ${evalString(format)})`;
         },
         Def(_defLit, _fnLit, assign) {
-          return `${assign.eval()}`;
+          return evalString(assign);
         },
         DefArgs(_open, arrayIdents, _close) {
           const argList = evalChildren(arrayIdents.asIteration().children);
@@ -2228,22 +2249,22 @@ ${dataList.join(",\n")}
         },
         DefAssign(ident, args, _equal, e) {
           semanticsHelper.setDefContextStatus("start");
-          const name = ident.eval();
+          const name = evalString(ident);
           semanticsHelper.setDefContextStatus("collect");
           const argStr = evalChildren(args.children).join(", ") || "()";
           semanticsHelper.setDefContextStatus("use");
-          const defBody = e.eval();
+          const defBody = evalString(e);
           semanticsHelper.setDefContextStatus("");
           const fnIdent = semanticsHelper.getVariable(`fn${name}`);
           return `${fnIdent} = ${argStr} => ${defBody}`;
         },
         FunctionBlock(_functionLit, name, args, _eol, body, _functionEnd, _terminator) {
-          const functionName = name.eval().toLowerCase();
+          const functionName = evalString(name).toLowerCase();
           semanticsHelper.registerRoutineFunction(functionName);
           semanticsHelper.beginRoutine(functionName, "function");
-          const argumentString = args.child(0)?.eval() || "()";
+          const argumentString = evalOptionalString(args.child(0)) || "()";
           semanticsHelper.addIndent(2);
-          const bodyString = body.eval();
+          const bodyString = evalString(body);
           semanticsHelper.addIndent(-2);
           const localVariables = semanticsHelper.getRoutineLocalVariables(functionName);
           const localDeclarations = localVariables.map((variableName) => {
@@ -2263,13 +2284,13 @@ ${bodyString}
           return evalChildren(lines.children).join("\n");
         },
         SubBlock(_subLit, name, args, _eol, body, _subEnd, _terminator) {
-          const procedureName = `sub_${name.eval().toLowerCase()}`;
-          semanticsHelper.beginRoutine(name.eval().toLowerCase(), "sub");
-          const argumentString = args.child(0)?.eval() || "()";
+          const procedureName = `sub_${evalString(name).toLowerCase()}`;
+          semanticsHelper.beginRoutine(evalString(name).toLowerCase(), "sub");
+          const argumentString = evalOptionalString(args.child(0)) || "()";
           semanticsHelper.addIndent(2);
-          const bodyString = body.eval();
+          const bodyString = evalString(body);
           semanticsHelper.addIndent(-2);
-          const localVariables = semanticsHelper.getRoutineLocalVariables(name.eval().toLowerCase());
+          const localVariables = semanticsHelper.getRoutineLocalVariables(evalString(name).toLowerCase());
           const localDeclarations = localVariables.map((variableName) => {
             const entry = semanticsHelper.getVariableEntry(variableName);
             return entry?.type === "A" ? `${variableName} = []` : variableName.endsWith("$") ? `${variableName} = ""` : `${variableName} = 0`;
@@ -2286,7 +2307,7 @@ ${declarations}${bodyString}
           return evalChildren(lines.children).join("\n");
         },
         RoutineParams(_open, params, _close) {
-          const argumentNames = params.asIteration().children.map((param) => param.eval());
+          const argumentNames = params.asIteration().children.map((param) => evalString(param));
           for (const name of argumentNames) {
             semanticsHelper.addRoutineParameter(name);
           }
@@ -2295,12 +2316,12 @@ ${declarations}${bodyString}
         Shared(_sharedLit, names) {
           semanticsHelper.reportSyntaxExtension("SHARED declaration", _sharedLit.source.getLineAndColumnMessage());
           for (const name of names.asIteration().children) {
-            name.eval();
+            evalString(name);
           }
           return "";
         },
         SharedVariable(name, array) {
-          semanticsHelper.addSharedVariable(name.eval(), array.children.length ? "A" : "");
+          semanticsHelper.addSharedVariable(evalString(name), array.children.length ? "A" : "");
           return "";
         },
         Defint(_lit, letterRange) {
@@ -2365,26 +2386,26 @@ ${declarations}${bodyString}
           return notSupported(lit) + "0";
         },
         Error(_errorLit, e) {
-          return `throw new Error(${e.eval()})`;
+          return `throw new Error(${evalString(e)})`;
         },
         Every(_everyLit, e1, _comma1, e2, _gosubLit, label) {
           semanticsHelper.addInstr("every");
-          const timeout = e1.eval();
-          const timer = e2.child(0)?.eval() || 0;
+          const timeout = evalString(e1);
+          const timer = evalOptionalString(e2.child(0)) || 0;
           const labelString = label.sourceString;
           semanticsHelper.addUsedLabel(labelString, "gosub");
-          return `every(${timeout}, ${timer}, _${labelString})`;
+          return `every(${timeout}, ${String(timer)}, _${labelString})`;
         },
         Exp(_expLit, _open, num, _close) {
           semanticsHelper.addInstr("exp");
-          return `exp(${num.eval()})`;
+          return `exp(${evalString(num)})`;
         },
         Fill(lit, num) {
           return notSupported(lit, num);
         },
         Fix(_fixLit, _open, num, _close) {
           semanticsHelper.addInstr("fix");
-          return `fix(${num.eval()})`;
+          return `fix(${evalString(num)})`;
         },
         Fre(lit, open, e, close) {
           return notSupported(lit, open, e, close) + "0";
@@ -2394,18 +2415,18 @@ ${declarations}${bodyString}
           return `(${argumentList.join(", ")})`;
         },
         FnIdent(fnIdent, args) {
-          const argumentString = args.child(0)?.eval() || "()";
-          return `${fnIdent.eval()}${argumentString}`;
+          const argumentString = evalOptionalString(args.child(0)) || "()";
+          return `${evalString(fnIdent)}${argumentString}`;
         },
         StrFnIdent(fnIdent, args) {
-          const argStr = args.child(0)?.eval() || "()";
-          return `${fnIdent.eval()}${argStr}`;
+          const argStr = evalOptionalString(args.child(0)) || "()";
+          return `${evalString(fnIdent)}${argStr}`;
         },
         For(_forLit, variable, _eqSign, start, _dirLit, end, _stepLit, step) {
-          const variableExpression = variable.eval();
-          const startExpression = start.eval();
-          const endExpression = end.eval();
-          const stepExpression = step.child(0)?.eval() || "1";
+          const variableExpression = evalString(variable);
+          const startExpression = evalString(start);
+          const endExpression = evalString(end);
+          const stepExpression = evalOptionalString(step.child(0)) || "1";
           const stepAsNumber = Number(stepExpression);
           let comparisonStatement;
           if (isNaN(stepAsNumber)) {
@@ -2439,12 +2460,12 @@ ${declarations}${bodyString}
         },
         GraphicsPen(_graphicsLit, _penLit, num, _comma, mode) {
           semanticsHelper.addInstr("graphicsPen");
-          const modeStr = mode.child(0) ? notSupported(mode.child(0)) : "";
-          return `graphicsPen(${num.eval()}${modeStr})`;
+          const modeStr = mode.numChildren > 0 ? notSupported(mode.child(0)) : "";
+          return `graphicsPen(${evalString(num)}${modeStr})`;
         },
         HexS(_hexLit, _open, num, _comma, pad, _close) {
           semanticsHelper.addInstr("hex$");
-          return `hex$(${num.eval()}${evalOptionalArg(pad)})`;
+          return `hex$(${evalString(num)}${evalOptionalArg(pad)})`;
         },
         Himem(lit) {
           return notSupported(lit) + "0";
@@ -2455,31 +2476,31 @@ ${declarations}${bodyString}
           return notSupported(label);
         },
         IfThen_then(_thenLit, thenStat) {
-          const thenStatement = thenStat.eval();
+          const thenStatement = evalString(thenStat);
           return thenStatement;
         },
         IfBlockContent(separator, statements) {
-          return `${separator.child(0)?.eval() || ""}${statements.eval()}`;
+          return `${evalOptionalString(separator.child(0)) || ""}${evalString(statements)}`;
         },
         IfElseBlock(_separator, _elseLit, elseContent) {
           return evalChildren(elseContent.children).join("");
         },
         IfBlock(block) {
-          return block.eval();
+          return evalString(block);
         },
         IfBlock_noElse(_ifLit, condExp, _thenLit, thenContent, _ifEnd) {
           return formatIfBlock(_ifLit, condExp, thenContent);
         },
         IfBlock_else(_ifLit, condExp, _thenLit, thenContent, elseBlock, _ifEnd) {
-          return formatIfBlock(_ifLit, condExp, thenContent, elseBlock.eval());
+          return formatIfBlock(_ifLit, condExp, thenContent, evalString(elseBlock));
         },
         If_singleLine(_iflit, condExp, thenStat, colons, elseLit, elseStat) {
           const initialIndent = semanticsHelper.getIndentStr();
           semanticsHelper.addIndent(2);
           const increasedIndent = semanticsHelper.getIndentStr();
-          const condition = condExp.eval();
-          const thenStatement = addSemicolon(thenStat.eval());
-          if (colons.child(0)?.children.length) {
+          const condition = evalString(condExp);
+          const thenStatement = addSemicolon(evalString(thenStat));
+          if (colons.numChildren > 0 && colons.child(0).children.length > 0) {
             notSupported(colons.child(0));
           }
           let result = `if (${condition}) {
@@ -2495,12 +2516,12 @@ ${initialIndent}}`;
           return result;
         },
         If_multiLine(block) {
-          return block.eval();
+          return evalString(block);
         },
         Ink(_inkLit, num, _comma, col, _comma2, col2) {
           semanticsHelper.addInstr("ink");
-          const col2Str = col2.child(0) ? notSupported(col2.child(0)) : "";
-          return `ink(${num.eval()}, ${col.eval()}${col2Str})`;
+          const col2Str = col2.numChildren > 0 ? notSupported(col2.child(0)) : "";
+          return `ink(${evalString(num)}, ${evalString(col)}${col2Str})`;
         },
         Inkey(lit, open, num, close) {
           return notSupported(lit, open, num, close) + "0";
@@ -2514,7 +2535,7 @@ ${initialIndent}}`;
         },
         Input(_inputLit, stream, _comma, _semi, message, _commaSemi, ids) {
           semanticsHelper.addInstr("input");
-          const streamStr = stream.child(0)?.eval() || "";
+          const streamStr = evalOptionalString(stream.child(0)) || "";
           const messageString = message.sourceString.replace(/\s*[;,]$/, "") || '""';
           const identifiers = evalChildren(ids.asIteration().children);
           const identifierStr = `[${identifiers.join(", ")}]`;
@@ -2523,15 +2544,15 @@ ${initialIndent}}`;
         },
         Instr_noLen(_instrLit, _open, e1, _comma, e2, _close) {
           semanticsHelper.addInstr("instr");
-          return `instr(${e1.eval()}, ${e2.eval()})`;
+          return `instr(${evalString(e1)}, ${evalString(e2)})`;
         },
         Instr_len(_instrLit, _open, len, _comma1, e1, _comma2, e2, _close) {
           semanticsHelper.addInstr("instr");
-          return `instr(${e1.eval()}, ${e2.eval()}, ${len.eval()})`;
+          return `instr(${evalString(e1)}, ${evalString(e2)}, ${evalString(len)})`;
         },
         Int(_intLit, _open, num, _close) {
           semanticsHelper.addInstr("int");
-          return `int(${num.eval()})`;
+          return `int(${evalString(num)})`;
         },
         Joy(lit, open, num, close) {
           return notSupported(lit, open, num, close) + "0";
@@ -2540,24 +2561,24 @@ ${initialIndent}}`;
           return notSupported(lit, num, comma, str);
         },
         Key_def(lit, defLit, num, comma, repeat, comma2, codes) {
-          return notSupported(lit, defLit, num, comma, repeat, comma2, codes.child(0) ? codes.child(0).asIteration() : codes);
+          return notSupported(lit, defLit, num, comma, repeat, comma2, codes.numChildren > 0 ? codes.child(0).asIteration() : codes);
         },
         LeftS(_leftLit, _open, pos, _comma, len, _close) {
           semanticsHelper.addInstr("left$");
-          return `left$(${pos.eval()}, ${len.eval()})`;
+          return `left$(${evalString(pos)}, ${evalString(len)})`;
         },
         Len(_lenLit, _open, str, _close) {
           semanticsHelper.addInstr("len");
-          return `len(${str.eval()})`;
+          return `len(${evalString(str)})`;
         },
         Let(_letLit, assign) {
-          return `${assign.eval()}`;
+          return evalString(assign);
         },
         LineInput(_lit, _inputLit, stream, _comma, message, _semi, id) {
           semanticsHelper.addInstr("lineInput");
-          const streamStr = stream.child(0)?.eval() || "";
+          const streamStr = evalOptionalString(stream.child(0)) || "";
           const messageString = message.sourceString.replace(/\s*[;,]$/, "") || '""';
-          const identifier = id.eval();
+          const identifier = evalString(id);
           return `${identifier} = await lineInput(${streamStr}${messageString})`;
         },
         List(lit, labelRange, comma, stream) {
@@ -2571,22 +2592,22 @@ ${initialIndent}}`;
         },
         Log(_logLit, _open, num, _close) {
           semanticsHelper.addInstr("log");
-          return `log(${num.eval()})`;
+          return `log(${evalString(num)})`;
         },
         Log10(_log10Lit, _open, num, _close) {
           semanticsHelper.addInstr("log10");
-          return `log10(${num.eval()})`;
+          return `log10(${evalString(num)})`;
         },
         LowerS(_lowerLit, _open, str, _close) {
           semanticsHelper.addInstr("lower$");
-          return `lower$(${str.eval()})`;
+          return `lower$(${evalString(str)})`;
         },
         Mask(lit, num, comma, num2, comma2, num3) {
           return notSupported(lit, num, comma, num2, comma2, num3);
         },
         Max(_maxLit, _open, args, _close) {
           semanticsHelper.addInstr("max");
-          return `max(${evalChildren(args.asIteration().children)})`;
+          return `max(${evalChildren(args.asIteration().children).join(",")})`;
         },
         Memory(lit, num) {
           return notSupported(lit, num);
@@ -2596,20 +2617,20 @@ ${initialIndent}}`;
         },
         MidS(_midLit, _open, str, _comma1, start, _comma2, len, _close) {
           semanticsHelper.addInstr("mid$");
-          return `mid$(${str.eval()}, ${start.eval()}${evalOptionalArg(len)})`;
+          return `mid$(${evalString(str)}, ${evalString(start)}${evalOptionalArg(len)})`;
         },
         MidSAssign(_midLit, _open, ident, _comma1, start, _comma2, len, _close, _op, newStr) {
           semanticsHelper.addInstr("mid$Assign");
-          const variableName = ident.eval();
-          return `${variableName} = mid$Assign(${variableName}, ${start.eval()}, ${newStr.eval()}${evalOptionalArg(len)})`;
+          const variableName = evalString(ident);
+          return `${variableName} = mid$Assign(${variableName}, ${evalString(start)}, ${evalString(newStr)}${evalOptionalArg(len)})`;
         },
         Min(_minLit, _open, args, _close) {
           semanticsHelper.addInstr("min");
-          return `min(${evalChildren(args.asIteration().children)})`;
+          return `min(${evalChildren(args.asIteration().children).join(",")})`;
         },
         Mode(_modeLit, num) {
           semanticsHelper.addInstr("mode");
-          return `mode(${num.eval()})`;
+          return `mode(${evalString(num)})`;
         },
         Move: drawMovePlot,
         Mover: drawMovePlot,
@@ -2619,7 +2640,7 @@ ${initialIndent}}`;
           return `}`;
         },
         On_numGosub(_onLit, e1, _gosubLit, args) {
-          const index = e1.eval();
+          const index = evalString(e1);
           const argumentList = args.asIteration().children.map((child) => child.sourceString);
           for (let i = 0; i < argumentList.length; i += 1) {
             const labelString = argumentList[i];
@@ -2659,25 +2680,25 @@ ${initialIndent}}`;
         },
         Origin(_originLit, x, _comma, y, _comma2, win) {
           semanticsHelper.addInstr("origin");
-          const winStr = win.child(0) ? notSupported(win.child(0)) : "";
-          return `origin(${x.eval()}, ${y.eval()}${winStr})`;
+          const winStr = win.numChildren > 0 ? notSupported(win.child(0)) : "";
+          return `origin(${evalString(x)}, ${evalString(y)}${winStr})`;
         },
         Out(lit, num, comma, num2) {
           return notSupported(lit, num, comma, num2);
         },
         Paper(_paperLit, stream, _comma, e) {
           semanticsHelper.addInstr("paper");
-          const streamStr = stream.child(0)?.eval() || "";
-          return `paper(${streamStr}${e.eval()})`;
+          const streamStr = evalOptionalString(stream.child(0)) || "";
+          return `paper(${streamStr}${evalString(e)})`;
         },
         Peek(lit, open, num, close) {
           return notSupported(lit, open, num, close) + "0";
         },
         Pen(_penLit, stream, _comma, e, _comma2, e2) {
           semanticsHelper.addInstr("pen");
-          const streamStr = stream.child(0)?.eval() || "";
-          const modeStr = e2.child(0) ? notSupported(e2.child(0)) : "";
-          return `pen(${streamStr}${e.eval()}${modeStr})`;
+          const streamStr = evalOptionalString(stream.child(0)) || "";
+          const modeStr = e2.numChildren > 0 ? notSupported(e2.child(0)) : "";
+          return `pen(${streamStr}${evalString(e)}${modeStr})`;
         },
         Pi(_piLit) {
           semanticsHelper.addInstr("pi");
@@ -2689,19 +2710,19 @@ ${initialIndent}}`;
           return notSupported(lit, num, comma, num2);
         },
         Pos(lit, open, streamLit, num, close) {
-          if (num.eval() !== "0") {
+          if (evalString(num) !== "0") {
             return notSupported(lit, open, streamLit, num, close) + "0";
           }
           semanticsHelper.addInstr("pos");
           return "pos()";
         },
         PrintArg_strCmp(_cmp, args) {
-          const parameterString = args.children[0].eval();
+          const parameterString = evalString(args.children[0]);
           return parameterString;
         },
         PrintArg_using(_printLit, format, _semi, anyArgs) {
           semanticsHelper.addInstr("using");
-          const formatString = format.eval();
+          const formatString = evalString(format);
           const argumentList = evalChildren(anyArgs.asIteration().children);
           const parameterString = argumentList.join(", ");
           return `using(${formatString}, ${parameterString})`;
@@ -2710,10 +2731,10 @@ ${initialIndent}}`;
           return `"${CommaOpChar}"`;
         },
         StreamArg(streamLit, stream) {
-          return notSupported(streamLit, stream) + "";
+          return notSupported(streamLit, stream);
         },
         Print(_printLit, stream, _comma, args, semi) {
-          const streamStr = stream.child(0)?.eval() || "";
+          const streamStr = evalOptionalString(stream.child(0)) || "";
           const argumentList = evalChildren(args.asIteration().children);
           const parameterString = argumentList.join(", ") || "";
           const tag = semanticsHelper.getTag();
@@ -2747,7 +2768,7 @@ ${initialIndent}}`;
         },
         Remain(_remainLit, _open, e, _close) {
           semanticsHelper.addInstr("remain");
-          return `remain(${e.eval()})`;
+          return `remain(${evalString(e)})`;
         },
         Renum(lit, num, comma, num2, comma2, num3) {
           return notSupported(lit, num, comma, num2, comma2, num3);
@@ -2771,25 +2792,25 @@ ${initialIndent}}`;
         },
         RightS(_rightLit, _open, str, _comma, len, _close) {
           semanticsHelper.addInstr("right$");
-          return `right$(${str.eval()}, ${len.eval()})`;
+          return `right$(${evalString(str)}, ${evalString(len)})`;
         },
         Rnd(_rndLit, _open, e, _close) {
           semanticsHelper.addInstr("rnd");
-          const arg = e.child(0)?.eval() ?? "";
+          const arg = evalOptionalString(e.child(0)) ?? "";
           return `rnd(${arg})`;
         },
         Round(_roundLit, _open, num, _comma, decimals, _close) {
           const decimalPlaces = evalOptionalArg(decimals);
           if (decimalPlaces) {
             semanticsHelper.addInstr("round");
-            return `round(${num.eval()}${decimalPlaces})`;
+            return `round(${evalString(num)}${decimalPlaces})`;
           }
           semanticsHelper.addInstr("round1");
-          return `round1(${num.eval()})`;
+          return `round1(${evalString(num)})`;
         },
         Rsx(_rsxLit, cmd, e) {
           const cmdString = adaptIdentName(cmd.sourceString).toLowerCase();
-          const rsxArgs = e.child(0)?.eval() || "";
+          const rsxArgs = evalOptionalString(e.child(0)) || "";
           if (!knownRsx.includes(cmdString)) {
             return notSupported(_rsxLit, cmd, e);
           }
@@ -2802,7 +2823,7 @@ ${initialIndent}}`;
           return rsxArgs.replace("<RSXFUNCTION>", `${asyncStr}${rsxCall}(`) + ")";
         },
         RsxAddressOf(_adressOfLit, ident) {
-          const identString = ident.eval().toLowerCase();
+          const identString = evalString(ident).toLowerCase();
           return `@${identString}`;
         },
         RsxArgs(_comma, args) {
@@ -2830,7 +2851,7 @@ ${initialIndent}}`;
         },
         Sgn(_sgnLit, _open, num, _close) {
           semanticsHelper.addInstr("sgn");
-          return `sgn(${num.eval()})`;
+          return `sgn(${evalString(num)})`;
         },
         Sin: cosSinTan,
         Sound(lit, state, comma, period, comma2, args) {
@@ -2838,11 +2859,11 @@ ${initialIndent}}`;
         },
         SpaceS(_stringLit, _open, num, _close) {
           semanticsHelper.addInstr("space$");
-          return `space$(${num.eval()})`;
+          return `space$(${evalString(num)})`;
         },
         Spc(_lit, _open, num, _close) {
           semanticsHelper.addInstr("spc");
-          return `spc(${num.eval()})`;
+          return `spc(${evalString(num)})`;
         },
         Speed_ink(lit, inkLit, num, comma, num2) {
           return notSupported(lit, inkLit, num, comma, num2);
@@ -2858,7 +2879,7 @@ ${initialIndent}}`;
         },
         Sqr(_sqrLit, _open, num, _close) {
           semanticsHelper.addInstr("sqr");
-          return `sqr(${num.eval()})`;
+          return `sqr(${evalString(num)})`;
         },
         Stop(_stopLit) {
           semanticsHelper.addInstr("stop");
@@ -2866,15 +2887,15 @@ ${initialIndent}}`;
         },
         StrS(_strLit, _open, num, _close) {
           semanticsHelper.addInstr("str$");
-          return `str$(${num.eval()})`;
+          return `str$(${evalString(num)})`;
         },
         StringS_str(_stringLit, _open, len, _commaLit, chr, _close) {
           semanticsHelper.addInstr("string$Str");
-          return `string$Str(${len.eval()}, ${chr.eval()})`;
+          return `string$Str(${evalString(len)}, ${evalString(chr)})`;
         },
         StringS_num(_stringLit, _open, len, _commaLit, num, _close) {
           semanticsHelper.addInstr("string$Num");
-          return `string$Num(${len.eval()}, ${num.eval()})`;
+          return `string$Num(${evalString(len)}, ${evalString(num)})`;
         },
         Symbol_def(lit, args) {
           return notSupported(lit, args.asIteration());
@@ -2883,11 +2904,11 @@ ${initialIndent}}`;
           return notSupported(lit, afterLit, num);
         },
         Tab(_lit, _open, num, _close) {
-          return `"${TabOpChar}" + String(${num.eval()})`;
+          return `"${TabOpChar}" + String(${evalString(num)})`;
         },
         Tag(lit, stream) {
           semanticsHelper.setTag(true);
-          const streamStr = stream.child(0)?.eval() || "";
+          const streamStr = evalOptionalString(stream.child(0)) || "";
           if (streamStr) {
             return notSupported(lit, stream);
           }
@@ -2895,7 +2916,7 @@ ${initialIndent}}`;
         },
         Tagoff(lit, stream) {
           semanticsHelper.setTag(false);
-          const streamStr = stream.child(0)?.eval() || "";
+          const streamStr = evalOptionalString(stream.child(0)) || "";
           if (streamStr) {
             return notSupported(lit, stream);
           }
@@ -2916,15 +2937,15 @@ ${initialIndent}}`;
         Tron: notSupported,
         Unt(_lit, _open, num, _close) {
           semanticsHelper.addInstr("unt");
-          return `unt(${num.eval()})`;
+          return `unt(${evalString(num)})`;
         },
         UpperS(_upperLit, _open, str, _close) {
           semanticsHelper.addInstr("upper$");
-          return `upper$(${str.eval()})`;
+          return `upper$(${evalString(str)})`;
         },
         Val(_upperLit, _open, e, _close) {
           const numPattern = /^"[\\+\\-]?\d*\.?\d+(?:[Ee][\\+\\-]?\d+)?"$/;
-          const numStr = String(e.eval());
+          const numStr = evalString(e);
           if (numPattern.test(numStr)) {
             semanticsHelper.addInstr("val1");
             return `val1(${numStr})`;
@@ -2933,7 +2954,7 @@ ${initialIndent}}`;
           return `val(${numStr})`;
         },
         Vpos(lit, open, streamLit, num, close) {
-          if (num.eval() !== "0") {
+          if (evalString(num) !== "0") {
             return notSupported(lit, open, streamLit, num, close) + "0";
           }
           semanticsHelper.addInstr("vpos");
@@ -2947,7 +2968,7 @@ ${initialIndent}}`;
           return "}";
         },
         While(_whileLit, e) {
-          const cond = e.eval();
+          const cond = evalString(e);
           semanticsHelper.addIndent(2);
           return `while (${cond}) {`;
         },
@@ -2964,7 +2985,7 @@ ${initialIndent}}`;
         Write(_printLit, stream, _comma, args) {
           const writeInst = semanticsHelper.getTag() ? "writeTag" : "write";
           semanticsHelper.addInstr(writeInst);
-          const streamStr = stream.child(0)?.eval() || "";
+          const streamStr = evalOptionalString(stream.child(0)) || "";
           const parameterString = evalChildren(args.asIteration().children).join(", ");
           return `${writeInst}(${streamStr}${parameterString})`;
         },
@@ -2978,25 +2999,25 @@ ${initialIndent}}`;
         },
         Zone(_lit, num) {
           semanticsHelper.addInstr("zone");
-          return `zone(${num.eval()})`;
+          return `zone(${evalString(num)})`;
         },
         AndExp_and(a, _op, b) {
-          return `${a.eval()} & ${b.eval()}`;
+          return `${evalString(a)} & ${evalString(b)}`;
         },
         NotExp_not(_op, e) {
-          return `~(${e.eval()})`;
+          return `~(${evalString(e)})`;
         },
         OrExp_or(a, _op, b) {
-          return `${a.eval()} | ${b.eval()}`;
+          return `${evalString(a)} | ${evalString(b)}`;
         },
         XorExp_xor(a, _op, b) {
-          return `${a.eval()} ^ ${b.eval()}`;
+          return `${evalString(a)} ^ ${evalString(b)}`;
         },
         AddExp_minus(a, _op, b) {
-          return `${a.eval()} - ${b.eval()}`;
+          return `${evalString(a)} - ${evalString(b)}`;
         },
         AddExp_plus(a, _op, b) {
-          return `${a.eval()} + ${b.eval()}`;
+          return `${evalString(a)} + ${evalString(b)}`;
         },
         CmpExp_eq(a, _op, b) {
           return createComparisonExpression(a, "===", b);
@@ -3017,71 +3038,71 @@ ${initialIndent}}`;
           return createComparisonExpression(a, "!==", b);
         },
         DivExp_div(a, _op, b) {
-          return `((${a.eval()} / ${b.eval()}) | 0)`;
+          return `((${evalString(a)} / ${evalString(b)}) | 0)`;
         },
         ExpExp_power(a, _, b) {
-          return `Math.pow(${a.eval()}, ${b.eval()})`;
+          return `Math.pow(${evalString(a)}, ${evalString(b)})`;
         },
         ModExp_mod(a, _op, b) {
-          return `${a.eval()} % ${b.eval()}`;
+          return `${evalString(a)} % ${evalString(b)}`;
         },
         MulExp_divide(a, _op, b) {
-          return `${a.eval()} / ${b.eval()}`;
+          return `${evalString(a)} / ${evalString(b)}`;
         },
         MulExp_times(a, _op, b) {
-          return `${a.eval()} * ${b.eval()}`;
+          return `${evalString(a)} * ${evalString(b)}`;
         },
         PriExp_neg(_op, e) {
-          return `-${e.eval()}`;
+          return `-${evalString(e)}`;
         },
         PriExp_paren(_open, e, _close) {
-          return `(${e.eval()})`;
+          return `(${evalString(e)})`;
         },
         PriExp_pos(_op, e) {
-          return `+${e.eval()}`;
+          return `+${evalString(e)}`;
         },
         StrAddExp_plus(a, _op, b) {
-          return `${a.eval()} + ${b.eval()}`;
+          return `${evalString(a)} + ${evalString(b)}`;
         },
         StrCmpExp_eq(a, _op, b) {
-          return `-(${a.eval()} === ${b.eval()})`;
+          return `-(${evalString(a)} === ${evalString(b)})`;
         },
         StrCmpExp_ge(a, _op, b) {
-          return `-(${a.eval()} >= ${b.eval()})`;
+          return `-(${evalString(a)} >= ${evalString(b)})`;
         },
         StrCmpExp_gt(a, _op, b) {
-          return `-(${a.eval()} > ${b.eval()})`;
+          return `-(${evalString(a)} > ${evalString(b)})`;
         },
         StrCmpExp_le(a, _op, b) {
-          return `-(${a.eval()} <= ${b.eval()})`;
+          return `-(${evalString(a)} <= ${evalString(b)})`;
         },
         StrCmpExp_lt(a, _op, b) {
-          return `-(${a.eval()} < ${b.eval()})`;
+          return `-(${evalString(a)} < ${evalString(b)})`;
         },
         StrCmpExp_ne(a, _op, b) {
-          return `-(${a.eval()} !== ${b.eval()})`;
+          return `-(${evalString(a)} !== ${evalString(b)})`;
         },
         StrPriExp_paren(_open, e, _close) {
-          return `(${e.eval()})`;
+          return `(${evalString(e)})`;
         },
         ArrayArgs(args) {
           return evalChildren(args.asIteration().children).join("][");
         },
         ArrayIdent(ident, _open, e, _close) {
-          const identName = ident.eval().toLowerCase();
+          const identName = evalString(ident).toLowerCase();
           if (semanticsHelper.isRoutineFunction(identName)) {
-            const argumentsList = e.asIteration().children.map((argument) => argument.eval()).join(", ");
+            const argumentsList = e.asIteration().children.map((argument) => evalString(argument)).join(", ");
             return `await ${identName}(${argumentsList})`;
           }
           const name = semanticsHelper.getVariable(identName, "A");
-          return `${name}[${e.eval()}]`;
+          return `${name}[${evalString(e)}]`;
         },
         DimArrayArgs(args) {
           return evalChildren(args.asIteration().children).join(", ");
         },
         DimArrayIdent(ident, _open, indices, _close) {
-          const identStr = semanticsHelper.getVariable(ident.eval(), "A");
-          const indicesStr = indices.eval();
+          const identStr = semanticsHelper.getVariable(evalString(ident), "A");
+          const indicesStr = evalString(indices);
           const isMultiDimensional = indicesStr.includes(",");
           const isStringIdent = identStr.endsWith("$");
           const valueStr = isStringIdent ? ', ""' : "";
@@ -3091,15 +3112,15 @@ ${initialIndent}}`;
           return `${identStr} = ${instr}(${indicesStr2}${valueStr})`;
         },
         StrArrayIdent(ident, _open, e, _close) {
-          const name = semanticsHelper.getVariable(ident.eval(), "A");
-          return `${name}[${e.eval()}]`;
+          const name = semanticsHelper.getVariable(evalString(ident), "A");
+          return `${name}[${evalString(e)}]`;
         },
         EraseIdent(ident) {
-          const name = semanticsHelper.getVariable(ident.eval(), "A");
+          const name = semanticsHelper.getVariable(evalString(ident), "A");
           return name;
         },
         CondExp(e) {
-          return e.eval().replace(/^-?(\(.*\))$/, "$1");
+          return evalString(e).replace(/^-?(\(.*\))$/, "$1");
         },
         dataUnquoted(data) {
           const str = data.sourceString;
@@ -3127,16 +3148,16 @@ ${initialIndent}}`;
           return `"${str}"${varStr}`;
         },
         PlainIdent(ident) {
-          const name = ident.eval();
+          const name = evalString(ident);
           return semanticsHelper.getVariable(name);
         },
         StrPlainIdent(ident) {
-          const name = ident.eval();
+          const name = evalString(ident);
           return semanticsHelper.getVariable(name);
         },
         ident(ident, suffix) {
           const name = adaptIdentName(ident.sourceString);
-          const suffixStr = suffix.child(0)?.sourceString;
+          const suffixStr = suffix.numChildren > 0 ? suffix.child(0).sourceString : void 0;
           if (suffixStr !== void 0) {
             return name + notSupported(suffix);
           }
@@ -3144,7 +3165,7 @@ ${initialIndent}}`;
         },
         fnIdent(fn, _space, ident, suffix) {
           const name = fn.sourceString + adaptIdentName(ident.sourceString);
-          const suffixStr = suffix.child(0)?.sourceString;
+          const suffixStr = suffix.numChildren > 0 ? suffix.child(0).sourceString : void 0;
           if (suffixStr !== void 0) {
             return semanticsHelper.getVariable(name) + notSupported(suffix);
           }
@@ -3488,7 +3509,7 @@ ${workerFnString}
             if (quoteCount % 2 !== 0) return match;
             const col = offset + 1;
             semanticsHelper.addCompileMessage(
-              `WARNING: Not supported: Line ${lineIdx + 1}, col ${col}: Expanding NEXT statement: ${vars}
+              `WARNING: Not supported: Line ${String(lineIdx + 1)}, col ${String(col)}: Expanding NEXT statement: ${vars}
 `
             );
             return vars.split(/\s*,\s*/).map((v) => `NEXT ${v}`).join(" : ");
@@ -3540,7 +3561,7 @@ ${workerFnString}
         if (requestedId && !implementations.some((item) => item.id === requestedId)) {
           console.warn("addItem: requested implementation not found:", requestedId);
         }
-        const found = implementations.find((item) => item.id === requestedId) || implementations.find((item) => item.id === defaultId) || implementations[0];
+        const found = implementations.find((item) => item.id === requestedId) || implementations.find((item) => item.id === defaultId) || (implementations.length > 0 ? implementations[0] : void 0);
         if (!found) {
           console.warn("addItem: no implementations supplied");
         }
@@ -3551,14 +3572,12 @@ ${workerFnString}
           const [name, ...valueParts] = arg.split("=");
           const nameType = typeof config[name];
           let value = valueParts.join("=");
-          if (value !== void 0) {
-            if (nameType === "boolean") {
-              value = value === "true";
-            } else if (nameType === "number") {
-              value = Number(value);
-            }
-            config[name] = value;
+          if (nameType === "boolean") {
+            value = value === "true";
+          } else if (nameType === "number") {
+            value = Number(value);
           }
+          config[name] = value;
         }
         return config;
       }
@@ -3571,6 +3590,12 @@ ${workerFnString}
       }
     }
 
+    function isSyntaxErrorResponse(value) {
+      if (typeof value !== "object" || value === null) {
+        return false;
+      }
+      return "lineno" in value && typeof value.lineno === "number" && "colno" in value && typeof value.colno === "number" && "message" in value && typeof value.message === "string";
+    }
     class VmMessageHandler {
       constructor(callbacks, postMessage) {
         this.code = "";
@@ -3623,9 +3648,12 @@ ${" ".repeat(colno - 1) + "^"}`;
             break;
           }
           case "input": {
-            setTimeout(async () => {
-              const input = await this.callbacks.onInput(data.prompt);
-              this.postMessage({ type: "input", input });
+            setTimeout(() => {
+              void this.callbacks.onInput(data.prompt).then((input) => {
+                this.postMessage({ type: "input", input });
+              }).catch((error) => {
+                console.error("VmMessageHandler: Failed to get input", error);
+              });
             }, 50);
             break;
           }
@@ -3633,11 +3661,14 @@ ${" ".repeat(colno - 1) + "^"}`;
             let res = data.result || "";
             if (res.startsWith("{")) {
               const json = JSON.parse(res);
+              if (!isSyntaxErrorResponse(json)) {
+                throw new Error("Invalid syntax-error response from worker");
+              }
               const { lineno, colno, message } = json;
               if (message === "No Error: Parsing successful!") {
                 res = "";
               } else {
-                res = `Syntax error thrown at: Line ${lineno - 2}, col: ${colno}
+                res = `Syntax error thrown at: Line ${String(lineno - 2)}, col: ${String(colno)}
 ` + VmMessageHandler.describeError(this.code, lineno - 2, colno) + "\n" + message;
               }
             } else if (res === "Error: INFO: Program stopped") {
@@ -3670,9 +3701,13 @@ ${" ".repeat(colno - 1) + "^"}`;
     class NodeVmMain {
       constructor(callbacks, createNodeWorker) {
         this.workerOnMessageHandler = (data) => {
-          this.messageHandler.handleMessage(data);
+          void this.messageHandler.handleMessage(data).catch((error) => {
+            console.error("NodeVmMain: Failed to handle worker message", error);
+          });
         };
-        this.messageHandler = new VmMessageHandler(callbacks, (message) => this.postMessage(message));
+        this.messageHandler = new VmMessageHandler(callbacks, (message) => {
+          this.postMessage(message);
+        });
         this.createNodeWorker = createNodeWorker;
       }
       postMessage(message) {
@@ -3719,13 +3754,15 @@ ${" ".repeat(colno - 1) + "^"}`;
       constructor() {
         this.locoVmWorkerName = "";
         this.loadedNodeModules = {};
-        this.modulePath = "";
       }
-      getNodeModule(module2) {
-        if (!this.loadedNodeModules[module2]) {
-          this.loadedNodeModules[module2] = require(module2);
+      getNodeModule(module) {
+        const cached = this.loadedNodeModules[module];
+        if (cached) {
+          return cached;
         }
-        return this.loadedNodeModules[module2];
+        const loaded = require(module);
+        this.loadedNodeModules[module] = loaded;
+        return loaded;
       }
       getNodePath() {
         return this.getNodeModule("path");
@@ -3737,13 +3774,6 @@ ${" ".repeat(colno - 1) + "^"}`;
       }
       async nodeReadFile(name) {
         const nodeFs = this.getNodeModule("fs");
-        if (!module) {
-          const module2 = this.getNodeModule("module");
-          this.modulePath = module2.path || "";
-          if (!this.modulePath) {
-            console.warn("nodeReadFile: Cannot determine module path");
-          }
-        }
         try {
           return await nodeFs.promises.readFile(name, "utf8");
         } catch (error) {
@@ -3784,13 +3814,14 @@ ${" ".repeat(colno - 1) + "^"}`;
       loadScript(fileOrUrl) {
         return NodeParts.isUrl(fileOrUrl) ? this.nodeReadUrl(fileOrUrl) : this.nodeReadFile(fileOrUrl);
       }
-      keepRunning(fn, timeout) {
+      async keepRunning(fn, timeout) {
         const timerId = setTimeout(() => {
         }, timeout);
-        return (async () => {
-          fn();
+        try {
+          await fn();
+        } finally {
           clearTimeout(timerId);
-        })();
+        }
       }
       /* TODO
           private nodeCheckSyntax(script: string): string {
@@ -3823,15 +3854,13 @@ ${" ".repeat(colno - 1) + "^"}`;
           }
           */
       fnOnKeypress(_chunk, key) {
-        if (key) {
-          const keySequenceCode = key.sequence.charCodeAt(0);
-          if (key.name === "c" && key.ctrl === true) {
-            process.exit();
-          } else if (key.name === "escape") {
-            this.getNodeVmMain().stop();
-          } else if (keySequenceCode === 13 || keySequenceCode >= 32 && keySequenceCode <= 128) {
-            this.getNodeVmMain().putKeys(key.sequence);
-          }
+        const keySequenceCode = key.sequence.charCodeAt(0);
+        if (key.name === "c" && key.ctrl) {
+          process.exit();
+        } else if (key.name === "escape") {
+          this.getNodeVmMain().stop();
+        } else if (keySequenceCode === 13 || keySequenceCode >= 32 && keySequenceCode <= 128) {
+          this.getNodeVmMain().putKeys(key.sequence);
         }
       }
       initKeyboardInput() {
@@ -3858,10 +3887,11 @@ ${" ".repeat(colno - 1) + "^"}`;
             const input = "";
             return Promise.resolve(input);
           },
-          onGeolocation: async () => {
-            return "";
+          onGeolocation: () => {
+            return Promise.resolve("");
           },
-          onSpeak: async () => {
+          onSpeak: () => {
+            return Promise.resolve();
           }
         };
         return callbacks;
@@ -3901,7 +3931,7 @@ ${" ".repeat(colno - 1) + "^"}`;
           console.error(compiledScript);
           return;
         }
-        if (messages) {
+        if (messages.length > 0) {
           console.log(messages.join("\n"));
         }
         const usedInstrMap = core.getSemantics().getHelper().getInstrMap();
@@ -3952,7 +3982,10 @@ ${" ".repeat(colno - 1) + "^"}`;
         } catch (error) {
           console.error("Load Example", scriptName, error);
         }
-        return example.script || "";
+        return this.getLoadedExampleScript(example);
+      }
+      getLoadedExampleScript(example) {
+        return example.script ?? "";
       }
       async nodeMain(core, locoVmWorkerName) {
         const config = core.getConfigMap();
@@ -3962,21 +3995,21 @@ ${" ".repeat(colno - 1) + "^"}`;
         this.locoVmWorkerName = locoVmWorkerName;
         if (config.input) {
           return this.keepRunning(async () => {
-            this.start(core, config.input);
+            await this.start(core, config.input);
           }, 5e3);
         } else if (config.fileName) {
           return this.keepRunning(async () => {
             const inputFromFile = await this.nodeReadFile(config.fileName);
-            this.start(core, inputFromFile);
+            await this.start(core, inputFromFile);
           }, 5e3);
         } else if (config.example) {
           const databaseMap = core.initDatabaseMap();
           const database = config.database;
-          const databaseItem = databaseMap[database];
-          if (!databaseItem) {
+          if (!Object.prototype.hasOwnProperty.call(databaseMap, database)) {
             console.error(`Error: Database ${database} not found in ${config.databaseDirs}`);
             return;
           }
+          const databaseItem = databaseMap[database];
           return this.keepRunning(async () => {
             if (!NodeParts.isUrl(databaseItem.source)) {
               databaseItem.source = this.nodeGetAbsolutePath(databaseItem.source);
@@ -3986,7 +4019,7 @@ ${" ".repeat(colno - 1) + "^"}`;
             const example = core.getExample(exampleName);
             if (example) {
               const script = await this.getExampleScript(example, core);
-              this.start(core, script);
+              await this.start(core, script);
             } else {
               console.error(`Error: Example not found: ${exampleName}`);
             }
@@ -4074,7 +4107,9 @@ node dist/locobasic.js example=testpage action=compile | node
         ui.onWindowLoadContinue(core, locoVmWorkerName);
       };
     } else {
-      new NodeParts().nodeMain(core, locoVmWorkerName);
+      void new NodeParts().nodeMain(core, locoVmWorkerName).catch((error) => {
+        console.error("Node main failed:", error);
+      });
     }
 
 }));

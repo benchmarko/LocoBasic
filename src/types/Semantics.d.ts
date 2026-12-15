@@ -1,17 +1,17 @@
 import type { ActionDict, Node } from "ohm-js";
-import type { ISemantics, UsedLabelEntryType } from "./Interfaces";
+import type { ISemantics, UsedLabelsType } from "./Interfaces";
 import { SemanticsHelper } from "./SemanticsHelper";
 export declare class Semantics implements ISemantics {
     private readonly helper;
     constructor();
     resetParser(): void;
-    getUsedLabels(): Record<string, Record<string, UsedLabelEntryType>>;
+    getUsedLabels(): UsedLabelsType;
     getSemanticsActions(): {
         Program(lines: Node): string;
         LabelRange(start: Node, minus: Node, end: Node): string;
         LetterRange(start: Node, minus: Node, end: Node): string;
         Line(label: Node, stmts: Node, colons2: Node, comment: Node, _eol: Node): string;
-        Statements(colons1: Node, stmt: Node, colons2: Node, stmts: Node): any;
+        Statements(colons1: Node, stmt: Node, colons2: Node, stmts: Node): string;
         ArrayAssign(ident: Node, _op: Node, e: Node): string;
         Assign(ident: Node, _op: Node, e: Node): string;
         LoopBlockContent(separator: Node, stmts: Node): string;
@@ -93,14 +93,14 @@ export declare class Semantics implements ISemantics {
         HexS(_hexLit: Node, _open: Node, num: Node, _comma: Node, pad: Node, _close: Node): string;
         Himem(lit: Node): string;
         IfExp_label(label: Node): string;
-        IfThen_then(_thenLit: Node, thenStat: Node): any;
+        IfThen_then(_thenLit: Node, thenStat: Node): string;
         IfBlockContent(separator: Node, statements: Node): string;
         IfElseBlock(_separator: Node, _elseLit: Node, elseContent: Node): string;
-        IfBlock(block: Node): any;
+        IfBlock(block: Node): string;
         IfBlock_noElse(_ifLit: Node, condExp: Node, _thenLit: Node, thenContent: Node, _ifEnd: Node): string;
         IfBlock_else(_ifLit: Node, condExp: Node, _thenLit: Node, thenContent: Node, elseBlock: Node, _ifEnd: Node): string;
         If_singleLine(_iflit: Node, condExp: Node, thenStat: Node, colons: Node, elseLit: Node, elseStat: Node): string;
-        If_multiLine(block: Node): any;
+        If_multiLine(block: Node): string;
         Ink(_inkLit: Node, num: Node, _comma: Node, col: Node, _comma2: Node, col2: Node): string;
         Inkey(lit: Node, open: Node, num: Node, close: Node): string;
         InkeyS(_inkeySLit: Node): string;
@@ -152,7 +152,7 @@ export declare class Semantics implements ISemantics {
         Plotr: (lit: Node, x: Node, _comma1: Node, y: Node, _comma2: Node, pen: Node, _comma3: Node, mode: Node) => string;
         Poke(lit: Node, num: Node, comma: Node, num2: Node): string;
         Pos(lit: Node, open: Node, streamLit: Node, num: Node, close: Node): string;
-        PrintArg_strCmp(_cmp: Node, args: Node): any;
+        PrintArg_strCmp(_cmp: Node, args: Node): string;
         PrintArg_using(_printLit: Node, format: Node, _semi: Node, anyArgs: Node): string;
         PrintArg_commaOp(_comma: Node): string;
         StreamArg(streamLit: Node, stream: Node): string;
@@ -249,7 +249,7 @@ export declare class Semantics implements ISemantics {
         DimArrayIdent(ident: Node, _open: Node, indices: Node, _close: Node): string;
         StrArrayIdent(ident: Node, _open: Node, e: Node, _close: Node): string;
         EraseIdent(ident: Node): string;
-        CondExp(e: Node): any;
+        CondExp(e: Node): string;
         dataUnquoted(data: Node): string;
         decimalValue(value: Node): string;
         hexValue(_prefix: Node, value: Node): string;

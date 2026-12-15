@@ -15,7 +15,7 @@ export declare class Core implements ICore {
     getDatabase(): DatabaseType;
     getExampleMap(): ExampleMapType;
     setExampleMap(exampleMap: ExampleMapType): void;
-    getExample(name: string): ExampleType;
+    getExample(name: string): ExampleType | undefined;
     private static expandNextStatements;
     compileScript(script: string): CompileResultType;
     getSemantics(): Semantics;

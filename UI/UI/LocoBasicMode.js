@@ -37,7 +37,7 @@ export class LocoBasicMode {
         }
         function tokenBase(stream, state) {
             const ch = stream.next();
-            if (ch === null || ch === undefined) {
+            if (ch === undefined) {
                 return null;
             }
             if (ch === ":" || ch === ";") { // ; e.g. in print

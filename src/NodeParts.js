@@ -3,13 +3,15 @@ export class NodeParts {
     constructor() {
         this.locoVmWorkerName = "";
         this.loadedNodeModules = {};
-        this.modulePath = "";
     }
     getNodeModule(module) {
-        if (!this.loadedNodeModules[module]) {
-            this.loadedNodeModules[module] = require(module);
+        const cached = this.loadedNodeModules[module];
+        if (cached) {
+            return cached;
         }
-        return this.loadedNodeModules[module];
+        const loaded = require(module);
+        this.loadedNodeModules[module] = loaded;
+        return loaded;
     }
     getNodePath() {
         return this.getNodeModule("path");
@@ -22,13 +24,6 @@ export class NodeParts {
     }
     async nodeReadFile(name) {
         const nodeFs = this.getNodeModule("fs");
-        if (!module) {
-            const module = this.getNodeModule("module");
-            this.modulePath = module.path || "";
-            if (!this.modulePath) {
-                console.warn("nodeReadFile: Cannot determine module path");
-            }
-        }
         try {
             return await nodeFs.promises.readFile(name, "utf8");
         }
@@ -71,12 +66,14 @@ export class NodeParts {
         return NodeParts.isUrl(fileOrUrl) ? this.nodeReadUrl(fileOrUrl) : this.nodeReadFile(fileOrUrl);
     }
     ;
-    keepRunning(fn, timeout) {
+    async keepRunning(fn, timeout) {
         const timerId = setTimeout(() => { }, timeout);
-        return (async () => {
-            fn();
+        try {
+            await fn();
+        }
+        finally {
             clearTimeout(timerId);
-        })();
+        }
     }
     /* TODO
     private nodeCheckSyntax(script: string): string {
@@ -109,19 +106,17 @@ export class NodeParts {
     }
     */
     fnOnKeypress(_chunk, key) {
-        if (key) {
-            const keySequenceCode = key.sequence.charCodeAt(0);
-            if (key.name === 'c' && key.ctrl === true) {
-                // key: '<char>' { sequence: '\x03', name: 'c', ctrl: true, meta: false, shift: false }
-                process.exit();
-            }
-            else if (key.name === "escape") {
-                this.getNodeVmMain().stop(); // request stop
-            }
-            else if (keySequenceCode === 0x0d || (keySequenceCode >= 32 && keySequenceCode <= 128)) {
-                //this.putKeyInBuffer(key.sequence);
-                this.getNodeVmMain().putKeys(key.sequence);
-            }
+        const keySequenceCode = key.sequence.charCodeAt(0);
+        if (key.name === 'c' && key.ctrl) {
+            // key: '<char>' { sequence: '\x03', name: 'c', ctrl: true, meta: false, shift: false }
+            process.exit();
+        }
+        else if (key.name === "escape") {
+            this.getNodeVmMain().stop(); // request stop
+        }
+        else if (keySequenceCode === 0x0d || (keySequenceCode >= 32 && keySequenceCode <= 128)) {
+            //this.putKeyInBuffer(key.sequence);
+            this.getNodeVmMain().putKeys(key.sequence);
         }
     }
     initKeyboardInput() {
@@ -149,12 +144,13 @@ export class NodeParts {
                 const input = ""; //TODO
                 return Promise.resolve(input);
             },
-            onGeolocation: async () => {
+            onGeolocation: () => {
                 // TODO
-                return '';
+                return Promise.resolve("");
             },
-            onSpeak: async () => {
+            onSpeak: () => {
                 // TODO
+                return Promise.resolve();
             }
         };
         return callbacks;
@@ -195,7 +191,7 @@ export class NodeParts {
             console.error(compiledScript);
             return;
         }
-        if (messages) {
+        if (messages.length > 0) {
             console.log(messages.join("\n"));
         }
         const usedInstrMap = core.getSemantics().getHelper().getInstrMap();
@@ -249,7 +245,10 @@ export class NodeParts {
         catch (error) {
             console.error("Load Example", scriptName, error);
         }
-        return example.script || "";
+        return this.getLoadedExampleScript(example);
+    }
+    getLoadedExampleScript(example) {
+        return example.script ?? "";
     }
     async nodeMain(core, locoVmWorkerName) {
         const config = core.getConfigMap();
@@ -259,23 +258,23 @@ export class NodeParts {
         this.locoVmWorkerName = locoVmWorkerName;
         if (config.input) {
             return this.keepRunning(async () => {
-                this.start(core, config.input);
+                await this.start(core, config.input);
             }, 5000);
         }
         else if (config.fileName) {
             return this.keepRunning(async () => {
                 const inputFromFile = await this.nodeReadFile(config.fileName);
-                this.start(core, inputFromFile);
+                await this.start(core, inputFromFile);
             }, 5000);
         }
         else if (config.example) {
             const databaseMap = core.initDatabaseMap();
             const database = config.database;
-            const databaseItem = databaseMap[database];
-            if (!databaseItem) {
+            if (!Object.prototype.hasOwnProperty.call(databaseMap, database)) {
                 console.error(`Error: Database ${database} not found in ${config.databaseDirs}`);
                 return;
             }
+            const databaseItem = databaseMap[database];
             return this.keepRunning(async () => {
                 if (!NodeParts.isUrl(databaseItem.source)) {
                     databaseItem.source = this.nodeGetAbsolutePath(databaseItem.source);
@@ -285,7 +284,7 @@ export class NodeParts {
                 const example = core.getExample(exampleName);
                 if (example) {
                     const script = await this.getExampleScript(example, core);
-                    this.start(core, script);
+                    await this.start(core, script);
                 }
                 else {
                     console.error(`Error: Example not found: ${exampleName}`);

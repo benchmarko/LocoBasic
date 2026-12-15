@@ -77,28 +77,30 @@ export class SemanticsHelper {
         this.routineFunctions[name.toLowerCase()] = true;
     }
     isRoutineFunction(name) {
-        return Boolean(this.routineFunctions[name.toLowerCase()]);
+        return this.routineFunctions[name.toLowerCase()] ?? false;
     }
     isRoutineScope(name) {
         return name.startsWith("routine:");
     }
     addRoutineParameter(name) {
+        var _a, _b, _c, _d;
         name = name.toLowerCase();
-        this.routineLocals[this.currentRoutineName][name] = true;
-        this.routineParameters[this.currentRoutineName][name] = true;
+        ((_a = this.routineLocals)[_b = this.currentRoutineName] ?? (_a[_b] = {}))[name] = true;
+        ((_c = this.routineParameters)[_d = this.currentRoutineName] ?? (_c[_d] = {}))[name] = true;
         this.createVariableOrCount(name, name.endsWith("$") ? "S" : "", this.currentFunction);
     }
     addSharedVariable(name, type = "") {
+        var _a, _b;
         if (!this.currentRoutineKind) {
             this.addCompileMessage("ERROR: SHARED is only valid inside a FUNCTION or SUB.");
             return;
         }
         name = name.toLowerCase();
-        this.routineShared[this.currentRoutineName][name] = true;
+        ((_a = this.routineShared)[_b = this.currentRoutineName] ?? (_a[_b] = {}))[name] = true;
         this.createVariableOrCount(name, type || (name.endsWith("$") ? "S" : ""), "");
     }
     getRoutineLocalVariables(name) {
-        return Object.keys(this.routineLocals[name] || {}).filter(variableName => !this.routineParameters[name]?.[variableName] && !this.routineShared[name]?.[variableName]);
+        return Object.keys(this.routineLocals[name] ?? {}).filter(variableName => !this.routineParameters[name]?.[variableName] && !this.routineShared[name]?.[variableName]);
     }
     getRoutineReturnVariable() {
         return "_routineResult";
@@ -138,14 +140,9 @@ export class SemanticsHelper {
         return this.definedLabels;
     }
     addUsedLabel(label, type) {
-        if (!this.usedLabels[type]) {
-            this.usedLabels[type] = {};
-        }
-        const usedLabelsForType = this.usedLabels[type];
-        usedLabelsForType[label] = usedLabelsForType[label] || {
-            count: 0
-        };
-        usedLabelsForType[label].count = (usedLabelsForType[label].count || 0) + 1;
+        const usedLabelsForType = this.usedLabels[type] ?? (this.usedLabels[type] = {});
+        const usedLabel = usedLabelsForType[label] ?? (usedLabelsForType[label] = { count: 0 });
+        usedLabel.count += 1;
     }
     getUsedLabels() {
         return this.usedLabels;
@@ -161,27 +158,26 @@ export class SemanticsHelper {
         return Object.keys(this.variables);
     }
     createVariableOrCount(name, type, scope = this.currentFunction) {
-        if (!this.variables[name]) {
+        const variable = this.variables[name];
+        if (!variable) {
             this.variables[name] = {
                 count: 1,
                 type
             };
         }
         else {
-            this.variables[name].count += 1;
-            if (type !== this.variables[name].type) {
-                console.warn(`Var type changed for '${name}': ${this.variables[name].type} => ${type}`);
+            variable.count += 1;
+            if (type !== variable.type) {
+                console.warn(`Var type changed for '${name}': ${variable.type} => ${type}`);
                 this.addCompileMessage(`WARNING: Variable has plain and array type: ${name}`);
-                this.variables[name].type = type;
+                variable.type = type;
             }
         }
-        if (!this.variableScopes[name]) {
-            this.variableScopes[name] = {};
-        }
-        const variableScope = this.variableScopes[name];
+        const variableScope = this.variableScopes[name] ?? (this.variableScopes[name] = {});
         variableScope[scope] = (variableScope[scope] || 0) + 1;
     }
     getVariable(name, type = "") {
+        var _a, _b;
         name = name.toLowerCase();
         const matches = name.match(/\/\* not supported: [%|!] \*\//);
         if (matches) {
@@ -203,7 +199,7 @@ export class SemanticsHelper {
                     this.createVariableOrCount(name, type, "");
                 }
                 else {
-                    this.routineLocals[this.currentRoutineName][name] = true;
+                    ((_a = this.routineLocals)[_b = this.currentRoutineName] ?? (_a[_b] = {}))[name] = true;
                     this.createVariableOrCount(name, type, this.currentFunction);
                 }
             }

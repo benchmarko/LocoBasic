@@ -110,7 +110,7 @@ export class Core {
                 if (quoteCount % 2 !== 0)
                     return match; // inside string, skip
                 const col = offset + 1;
-                semanticsHelper.addCompileMessage(`WARNING: Not supported: Line ${lineIdx + 1}, col ${col}: Expanding NEXT statement: ${vars}\n`);
+                semanticsHelper.addCompileMessage(`WARNING: Not supported: Line ${String(lineIdx + 1)}, col ${String(col)}: Expanding NEXT statement: ${vars}\n`);
                 return vars.split(/\s*,\s*/).map(v => `NEXT ${v}`).join(' : ');
             });
             return code + comment;
@@ -163,7 +163,7 @@ export class Core {
         }
         const found = implementations.find((item) => item.id === requestedId)
             || implementations.find((item) => item.id === defaultId)
-            || implementations[0];
+            || (implementations.length > 0 ? implementations[0] : undefined);
         if (!found) {
             console.warn("addItem: no implementations supplied");
         }
@@ -174,15 +174,13 @@ export class Core {
             const [name, ...valueParts] = arg.split("=");
             const nameType = typeof config[name];
             let value = valueParts.join("=");
-            if (value !== undefined) {
-                if (nameType === "boolean") {
-                    value = value === "true";
-                }
-                else if (nameType === "number") {
-                    value = Number(value);
-                }
-                config[name] = value;
+            if (nameType === "boolean") {
+                value = value === "true";
             }
+            else if (nameType === "number") {
+                value = Number(value);
+            }
+            config[name] = value;
         }
         return config;
     }

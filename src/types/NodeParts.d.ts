@@ -3,7 +3,6 @@ export declare class NodeParts {
     private nodeVmMain?;
     private locoVmWorkerName;
     private readonly loadedNodeModules;
-    private modulePath;
     private fnOnKeyPressHandler?;
     private getNodeModule;
     private getNodePath;
@@ -23,6 +22,7 @@ export declare class NodeParts {
     private start;
     private getExampleMap;
     private getExampleScript;
+    private getLoadedExampleScript;
     nodeMain(core: ICore, locoVmWorkerName: string): Promise<void>;
     private static getHelpString;
 }

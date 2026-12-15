@@ -140,7 +140,10 @@ export const workerFn = (parentPort) => {
             }
             return str;
         },
-        formatNumber1: (arg) => (arg >= 0 ? ` ${arg} ` : `${arg} `),
+        formatNumber1: (arg) => {
+            const value = String(arg);
+            return arg >= 0 ? ` ${value} ` : `${value} `;
+        },
         formatNumberArgs: (args) => args.map((arg) => (typeof arg === "number") ? vm.formatNumber1(arg) : arg),
         onMessageHandler: (data) => {
             switch (data.type) {
@@ -161,7 +164,9 @@ export const workerFn = (parentPort) => {
                     break;
                 case 'pause':
                     vm._pausePromise = new Promise((resolve) => {
-                        vm._pauseResolvedFn = () => resolve();
+                        vm._pauseResolvedFn = () => {
+                            resolve();
+                        };
                     });
                     vm.pauseAllTimers();
                     break;
@@ -237,8 +242,11 @@ export const workerFn = (parentPort) => {
             const timerObj = vm._timerMap[timer];
             if (timerObj) {
                 timerObj.time = vm.time();
-                timerObj.id = timerObj.repeat ? setInterval(() => timerObj.fn(), timerObj.timeout) :
-                    setTimeout(() => timerObj.fn(), timerObj.timeout);
+                timerObj.id = timerObj.repeat ? setInterval(() => {
+                    timerObj.fn();
+                }, timerObj.timeout) : setTimeout(() => {
+                    timerObj.fn();
+                }, timerObj.timeout);
             }
         },
         resumeAllTimers: () => {
@@ -260,7 +268,9 @@ export const workerFn = (parentPort) => {
         },
         abs: (num) => Math.abs(num),
         after: (timeout, timer, fn) => {
-            vm.createTimer(timer, () => fn(), timeout * 20, false);
+            vm.createTimer(timer, () => {
+                fn();
+            }, timeout * 20, false);
         },
         asc: (str) => String(str).charCodeAt(0),
         atn: (num) => Math.atan(num),
@@ -321,14 +331,22 @@ export const workerFn = (parentPort) => {
             };
             return createRecursiveArray(0);
         },
-        dim1: (num, value = 0) => new Array(num + 1).fill(value),
+        dim1: (num, value = 0) => Array(num + 1).fill(value),
         dim1i16: (num) => new Int16Array(num + 1),
-        draw: (x, y, pen) => vm.graDrawMovePlot("L", x, y, pen),
-        drawr: (x, y, pen) => vm.graDrawMovePlot("l", x, y, pen),
-        end: () => vm.flush(),
+        draw: (x, y, pen) => {
+            vm.graDrawMovePlot("L", x, y, pen);
+        },
+        drawr: (x, y, pen) => {
+            vm.graDrawMovePlot("l", x, y, pen);
+        },
+        end: () => {
+            vm.flush();
+        },
         escapeText: (str) => str.replace(/&/g, "&amp;").replace(/</g, "&lt;"),
         every: (timeout, timer, fn) => {
-            vm.createTimer(timer, () => fn(), timeout * 20, true);
+            vm.createTimer(timer, () => {
+                fn();
+            }, timeout * 20, true);
         },
         exp: (num) => Math.exp(num),
         fix: (num) => Math.trunc(num),
@@ -394,7 +412,7 @@ export const workerFn = (parentPort) => {
             if (!vm._graGraphicsPathBuffer.length && type !== "M" && type !== "P") { // path must start with an absolute move
                 vm._graLastEmittedX = vm._graGraphicsX + vm._graOriginX;
                 vm._graLastEmittedY = 399 - vm._graGraphicsY - vm._graOriginY;
-                vm._graGraphicsPathBuffer += `M${vm._graLastEmittedX} ${vm._graLastEmittedY}`;
+                vm._graGraphicsPathBuffer += `M${String(vm._graLastEmittedX)} ${String(vm._graLastEmittedY)}`;
             }
             const isAbsolute = type === type.toUpperCase();
             if (isAbsolute) {
@@ -427,34 +445,34 @@ export const workerFn = (parentPort) => {
                 if (isAbsolute) {
                     // Absolute L command
                     if (y === vm._graLastEmittedY) {
-                        svgPathCmd = `H${x}`; // Horizontal line to x
+                        svgPathCmd = `H${String(x)}`; // Horizontal line to x
                     }
                     else if (x === vm._graLastEmittedX) {
-                        svgPathCmd = `V${y}`; // Vertical line to y
+                        svgPathCmd = `V${String(y)}`; // Vertical line to y
                     }
                     else {
-                        svgPathCmd = `${type}${x} ${y}`; // Diagonal line
+                        svgPathCmd = `${type}${String(x)} ${String(y)}`; // Diagonal line
                     }
                 }
                 else {
                     // Relative l command
                     if (x === 0) {
-                        svgPathCmd = `v${y}`; // Vertical line by y
+                        svgPathCmd = `v${String(y)}`; // Vertical line by y
                     }
                     else if (y === 0) {
-                        svgPathCmd = `h${x}`; // Horizontal line by x
+                        svgPathCmd = `h${String(x)}`; // Horizontal line by x
                     }
                     else {
-                        svgPathCmd = `${type}${x} ${y}`; // Diagonal line
+                        svgPathCmd = `${type}${String(x)} ${String(y)}`; // Diagonal line
                     }
                 }
             }
             else if (type === "P" || type === "p") {
                 // Plot command: draw 1x1 pixel square
-                svgPathCmd = `${isAbsolute ? "M" : "m"}${x} ${y}h1v1h-1v-1`;
+                svgPathCmd = `${isAbsolute ? "M" : "m"}${String(x)} ${String(y)}h1v1h-1v-1`;
             }
             else {
-                svgPathCmd = `${type}${x} ${y}`;
+                svgPathCmd = `${type}${String(x)} ${String(y)}`;
             }
             vm._graGraphicsPathBuffer += svgPathCmd;
             vm._graLastEmittedX = x;
@@ -471,7 +489,7 @@ export const workerFn = (parentPort) => {
             vm.graFlushGraphicsPath();
             if (vm._graGraphicsBuffer.length) {
                 const backgroundColorStr = vm._graBackgroundColor !== "" ? ` style="background-color:${vm._graBackgroundColor}"` : '';
-                const strokeWidth = vm._cpcStrokeWidthForMode[vm._graCurrMode] + "px";
+                const strokeWidth = `${String(vm._cpcStrokeWidthForMode[vm._graCurrMode])}px`;
                 const result = `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 640 400" shape-rendering="optimizeSpeed" stroke="currentColor" stroke-width="${strokeWidth}"${backgroundColorStr}>\n${vm._graGraphicsBuffer}\n</svg>\n`;
                 vm._graGraphicsBuffer = "";
                 return result;
@@ -492,7 +510,7 @@ export const workerFn = (parentPort) => {
             const yOffset = 16;
             const colorStyleStr = vm._graCurrGraphicsPen >= 0 ? `; color: ${vm.graGetRgbColorStringForPen(vm._graCurrGraphicsPen)}` : "";
             vm._graLastEmittedY = 399 - vm._graGraphicsY - vm._graOriginY;
-            vm.graAddGraphicsElement(`<text x="${vm._graGraphicsX + vm._graOriginX}" y="${vm._graLastEmittedY + yOffset}" style="white-space: pre${colorStyleStr}">${text}</text>`);
+            vm.graAddGraphicsElement(`<text x="${String(vm._graGraphicsX + vm._graOriginX)}" y="${String(vm._graLastEmittedY + yOffset)}" style="white-space: pre${colorStyleStr}">${text}</text>`);
             vm._graGraphicsX += text.length * 8; // assuming 8px width per character
             vm._graLastEmittedX = vm._graGraphicsX + vm._graOriginX;
         },
@@ -540,14 +558,14 @@ export const workerFn = (parentPort) => {
             const input = await vm.lineInput(prompt);
             const parts = input.split(',');
             if (parts.length < types.length) { // not enough parts
-                parts.push(...new Array(types.length - parts.length).fill(""));
+                parts.push(...Array(types.length - parts.length).fill(""));
             }
             return parts.map((part, index) => {
                 return types.charAt(index) === 'n' ? Number(part) : part;
             });
         },
         instr: (str, find, len) => {
-            return vm.convert2ControlCodes(String(str)).indexOf(vm.convert2ControlCodes(String(find)), len !== undefined ? len - 1 : len) + 1;
+            return vm.convert2ControlCodes(String(str)).indexOf(vm.convert2ControlCodes(String(find)), len === undefined ? undefined : len - 1) + 1;
         },
         int: (num) => Math.floor(num),
         left$: (str, num) => String(str).slice(0, num),
@@ -568,7 +586,13 @@ export const workerFn = (parentPort) => {
         log10: (num) => Math.log10(num),
         lower$: (str) => String(str).toLowerCase(),
         max: (...nums) => Math.max.apply(null, nums),
-        mid$: (str, pos, len) => String(str).substr(pos - 1, len),
+        mid$: (str, pos, len) => {
+            const value = String(str);
+            const start = pos - 1;
+            const normalizedStart = Math.max(start < 0 ? value.length + start : start, 0);
+            const end = len === undefined ? undefined : normalizedStart + Math.max(len, 0);
+            return value.slice(normalizedStart, end);
+        },
         mid$Assign: (s, start, newString, len) => {
             s = String(s);
             newString = String(newString);
@@ -583,8 +607,12 @@ export const workerFn = (parentPort) => {
             vm._graOriginY = 0;
             vm.cls();
         },
-        move: (x, y, pen) => vm.graDrawMovePlot("M", x, y, pen),
-        mover: (x, y, pen) => vm.graDrawMovePlot("m", x, y, pen),
+        move: (x, y, pen) => {
+            vm.graDrawMovePlot("M", x, y, pen);
+        },
+        mover: (x, y, pen) => {
+            vm.graDrawMovePlot("m", x, y, pen);
+        },
         origin: (x, y) => {
             vm._graOriginX = x;
             vm._graOriginY = y;
@@ -597,7 +625,7 @@ export const workerFn = (parentPort) => {
                 if (vm._isTerminal) {
                     const backgroundAdd = 10;
                     const ansicolorCode = vm.getAnsiColorCodeForPen(n) + backgroundAdd;
-                    vm._output += `\x1b[${ansicolorCode}m`;
+                    vm._output += `\x1b[${String(ansicolorCode)}m`;
                     return;
                 }
                 // paper for browser: close open paper first
@@ -623,7 +651,7 @@ export const workerFn = (parentPort) => {
             if (n !== vm._penValue) {
                 vm._penValue = n;
                 if (vm._isTerminal) {
-                    vm._output += `\x1b[${vm.getAnsiColorCodeForPen(n)}m`;
+                    vm._output += `\x1b[${String(vm.getAnsiColorCodeForPen(n))}m`;
                     return;
                 }
                 // close open pen first
@@ -646,14 +674,18 @@ export const workerFn = (parentPort) => {
             }
         },
         pi: Math.PI, // a constant!
-        plot: (x, y, pen) => vm.graDrawMovePlot("P", x, y, pen),
-        plotr: (x, y, pen) => vm.graDrawMovePlot("p", x, y, pen),
+        plot: (x, y, pen) => {
+            vm.graDrawMovePlot("P", x, y, pen);
+        },
+        plotr: (x, y, pen) => {
+            vm.graDrawMovePlot("p", x, y, pen);
+        },
         pos: () => vm._pos + 1,
         print: (...args) => {
             vm.printText(vm.formatNumberArgs(args).join(""));
         },
         printTag: (...args) => {
-            return vm.graPrintGraphicsText(vm.formatNumberArgs(args).join(""));
+            vm.graPrintGraphicsText(vm.formatNumberArgs(args).join(""));
         },
         printTab: (...args) => {
             const strArgs = vm.formatNumberArgs(args);
@@ -663,7 +695,7 @@ export const workerFn = (parentPort) => {
         },
         printTabTag: (...args) => {
             const strArgs = vm.formatNumberArgs(args);
-            return vm.graPrintGraphicsText(strArgs.map(arg => vm.formatCommaOrTab(arg)).join(""));
+            vm.graPrintGraphicsText(strArgs.map(arg => vm.formatCommaOrTab(arg)).join(""));
             // For graphics output the text position does not change, so we can output all at once
         },
         printText: (text) => {
@@ -714,13 +746,13 @@ export const workerFn = (parentPort) => {
         rsxArc: (...args) => {
             const [x, y, rx, ry, rotx, long, sweep, endx, endy, fill] = args.map((p) => Math.round(p));
             const strokeAndFillStr = vm.graGetStrokeAndFillStr(fill);
-            const svgPathCmd = `M${x} ${399 - y} A${rx} ${ry} ${rotx} ${long} ${sweep} ${endx} ${399 - endy}`;
+            const svgPathCmd = `M${String(x)} ${String(399 - y)} A${String(rx)} ${String(ry)} ${String(rotx)} ${String(long)} ${String(sweep)} ${String(endx)} ${String(399 - endy)}`;
             vm.graAddGraphicsElement(`<path d="${svgPathCmd}"${strokeAndFillStr} />`);
         },
         rsxCircle: (...args) => {
             const [cx, cy, r, fill] = args.map((p) => Math.round(p));
             const strokeAndFillStr = vm.graGetStrokeAndFillStr(fill);
-            vm.graAddGraphicsElement(`<circle cx="${cx}" cy="${399 - cy}" r="${r}"${strokeAndFillStr} />`);
+            vm.graAddGraphicsElement(`<circle cx="${String(cx)}" cy="${String(399 - cy)}" r="${String(r)}"${strokeAndFillStr} />`);
         },
         rsxDate: (...args) => {
             const date = new Date();
@@ -735,7 +767,7 @@ export const workerFn = (parentPort) => {
         rsxEllipse: (...args) => {
             const [cx, cy, rx, ry, fill] = args.map((p) => Math.round(p));
             const strokeAndFillStr = vm.graGetStrokeAndFillStr(fill);
-            vm.graAddGraphicsElement(`<ellipse cx="${cx}" cy="${399 - cy}" rx="${rx}" ry="${ry}"${strokeAndFillStr} />`);
+            vm.graAddGraphicsElement(`<ellipse cx="${String(cx)}" cy="${String(399 - cy)}" rx="${String(rx)}" ry="${String(ry)}"${strokeAndFillStr} />`);
         },
         rsxGeolocation: (...args) => {
             const promise = new Promise((resolve) => {
@@ -743,6 +775,14 @@ export const workerFn = (parentPort) => {
             }).then((str) => {
                 if (str.startsWith("{")) {
                     const json = JSON.parse(str);
+                    if (typeof json !== "object"
+                        || json === null
+                        || !("latitude" in json)
+                        || typeof json.latitude !== "number"
+                        || !("longitude" in json)
+                        || typeof json.longitude !== "number") {
+                        throw new Error("Invalid geolocation response from worker");
+                    }
                     args[0] = json.latitude;
                     args[1] = json.longitude;
                     return args;
@@ -759,7 +799,7 @@ export const workerFn = (parentPort) => {
             const fill = args.length % 2 ? args.pop() : -1;
             const points = args.map((p) => Math.round(p)).map((p, index) => index % 2 ? 399 - p : p);
             const strokeAndFillStr = vm.graGetStrokeAndFillStr(fill);
-            vm.graAddGraphicsElement(`<polygon points="${points}"${strokeAndFillStr} />`);
+            vm.graAddGraphicsElement(`<polygon points="${String(points)}"${strokeAndFillStr} />`);
         },
         rsxRect: (...args) => {
             const [x1, y1, x2, y2, fill] = args.map((p) => Math.round(p));
@@ -768,7 +808,7 @@ export const workerFn = (parentPort) => {
             const width = Math.abs(x2 - x1);
             const height = Math.abs(y2 - y1);
             const strokeAndFillStr = vm.graGetStrokeAndFillStr(fill);
-            vm.graAddGraphicsElement(`<rect x="${x}" y="${399 - y}" width="${width}" height="${height}"${strokeAndFillStr} />`);
+            vm.graAddGraphicsElement(`<rect x="${String(x)}" y="${String(399 - y)}" width="${String(width)}" height="${String(height)}"${strokeAndFillStr} />`);
         },
         rsxSay: (...args) => {
             const promise = new Promise((resolve) => {
@@ -792,8 +832,10 @@ export const workerFn = (parentPort) => {
         space$: (num) => " ".repeat(num),
         spc: (num) => " ".repeat(num),
         sqr: (num) => Math.sqrt(num),
-        stop: () => vm.flush(),
-        str$: (num) => num >= 0 ? ` ${num}` : String(num),
+        stop: () => {
+            vm.flush();
+        },
+        str$: (num) => num >= 0 ? ` ${String(num)}` : String(num),
         string$Num: (len, num) => String.fromCharCode(num).repeat(len),
         string$Str: (len, str) => String(str).repeat(len),
         tan: (num) => Math.tan(num),
@@ -834,12 +876,12 @@ export const workerFn = (parentPort) => {
         val: (str) => Number(String(str).replace("&x", "0b").replace("&", "0x")),
         vpos: () => vm._vpos + 1,
         write: (...args) => {
-            const text = args.map((arg) => (typeof arg === "string") ? `"${arg}"` : `${arg}`).join(",") + "\n";
+            const text = args.map((arg) => (typeof arg === "string") ? `"${arg}"` : String(arg)).join(",") + "\n";
             vm.printText(text);
         },
         writeTag: (...args) => {
-            const text = args.map((arg) => (typeof arg === "string") ? `"${arg}"` : `${arg}`).join(",") + "\n";
-            return vm.graPrintGraphicsText(text);
+            const text = args.map((arg) => (typeof arg === "string") ? `"${arg}"` : String(arg)).join(",") + "\n";
+            vm.graPrintGraphicsText(text);
         },
         xpos: () => vm._graGraphicsX,
         ypos: () => vm._graGraphicsY,
@@ -863,14 +905,16 @@ export const workerFn = (parentPort) => {
         if (!isNodeParentPort) { // not for node.js
             parentPort.addEventListener("error", errorEventHandler, { once: true });
         }
-        const fnScript = new Function("_o", `"use strict"; return (async () => { ${code} })();`); // compile
+        // Intentionally compile generated BASIC into an async function bound to the VM API.
+        // eslint-disable-next-line @typescript-eslint/no-implied-eval
+        const fnScript = new Function("_o", `"use strict"; return (async () => { ${code} })();`);
         if (!isNodeParentPort) {
             parentPort.removeEventListener("error", errorEventHandler);
         }
         const truncateOutput = (property) => {
             const maxLength = 16777216; // 2^24 (16 MB)
             if (vm[property].length > maxLength) { // more that 16 MB? (e.g. for string > 536870868: RangeError: Invalid string length)
-                console.error(`Long output truncated from ${vm[property].length} to ${maxLength} characters (${property}).`);
+                console.error(`Long output truncated from ${String(vm[property].length)} to ${String(maxLength)} characters (${property}).`);
                 vm[property] = vm[property].substring(0, maxLength);
             }
         };

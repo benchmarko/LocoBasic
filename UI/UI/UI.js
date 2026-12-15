@@ -127,12 +127,12 @@ export class UI {
             else {
                 userKeys.innerHTML += codes.map(code => {
                     const char = code === 32 ? "&nbsp;" : String.fromCharCode(code);
-                    return `<button data-key="${code}" title="${char}">${char}</button>`;
+                    return `<button data-key="${String(code)}" title="${char}">${char}</button>`;
                 }).join("");
             }
         };
         this.onGeolocation = async () => {
-            if (navigator.geolocation) {
+            if ("geolocation" in navigator) {
                 return new Promise((resolve, reject) => {
                     this.geolocationPromiseRejecter = reject;
                     const positionCallback = (position) => {
@@ -145,7 +145,7 @@ export class UI {
                         this.geolocationPromiseRejecter = undefined;
                     };
                     const rejectCallback = (error) => {
-                        reject(`ERROR: Geolocation error (${error.code}): ${error.message}`);
+                        reject(new Error(`ERROR: Geolocation error (${String(error.code)}): ${error.message}`));
                         this.geolocationPromiseRejecter = undefined;
                     };
                     const options = {
@@ -156,7 +156,7 @@ export class UI {
                     navigator.geolocation.getCurrentPosition(positionCallback, rejectCallback, options);
                 });
             }
-            return Promise.reject("ERROR: Geolocation is not supported by this browser.");
+            return Promise.reject(new Error("ERROR: Geolocation is not supported by this browser."));
         };
         this.onSpeak = async (text, pitch) => {
             const debug = this.getCore().getConfigMap().debug;
@@ -165,19 +165,20 @@ export class UI {
             }
             const msg = await this.getSpeechSynthesisUtterance();
             if (this.htmlElements.stopButton.disabled) { // Stop button inactive, program already stopped?
-                return Promise.reject("Speech canceled.");
+                return Promise.reject(new Error("Speech canceled."));
             }
             msg.text = text;
             msg.pitch = pitch; // 0 to 2
             return new Promise((resolve, reject) => {
-                msg.onend = () => resolve();
+                msg.onend = () => {
+                    resolve();
+                };
                 msg.onerror = (event) => {
                     reject(new Error(`Speech synthesis: ${event.error}`));
                 };
                 window.speechSynthesis.speak(msg);
             });
         };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         this.onExecuteButtonClick = async (_event) => {
             if (this.hasCompiledError()) {
                 return;
@@ -193,7 +194,7 @@ export class UI {
             }
             if (this.compiledMessages.length) { // compile warning messages?
                 const messageString = escapeText(this.compiledMessages.join("\n"));
-                this.addOutputText(`<hr><details><summary>Compile warning messages: ${this.compiledMessages.length}</summary>${messageString}</details>`);
+                this.addOutputText(`<hr><details><summary>Compile warning messages: ${String(this.compiledMessages.length)}</summary>${messageString}</details>`);
             }
             this.afterExecute();
         };
@@ -213,7 +214,6 @@ export class UI {
                 await this.onExecuteButtonClick(new Event("click"));
             }
         };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         this.onCompileButtonClick = (_event) => {
             const core = this.getCore();
             this.htmlElements.compileButton.disabled = true;
@@ -233,7 +233,6 @@ export class UI {
                 }
             }, 1);
         };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         this.onEnterButtonClick = (_event) => {
             this.putKeys("\r");
             this.clickStartSpeechButton(); // we just did a user interaction
@@ -274,7 +273,6 @@ export class UI {
             const outputConsoleInput = event.target;
             this.updateConfigParameter("outputConsole", outputConsoleInput.checked);
         };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         this.onStopButtonClick = (_event) => {
             this.cancelSpeech(); // maybe a speech was waiting
             this.cancelGeolocation(); // maybe a geolocation was waiting
@@ -288,7 +286,6 @@ export class UI {
             }
             this.getVmMain().stop();
         };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         this.onPauseButtonClick = (_event) => {
             this.cancelSpeech(); // maybe a speech was waiting
             this.clickStartSpeechButton(); // we just did a user interaction
@@ -296,13 +293,11 @@ export class UI {
             this.htmlElements.resumeButton.disabled = false;
             this.getVmMain().pause();
         };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         this.onResumeButtonClick = (_event) => {
             this.htmlElements.pauseButton.disabled = false;
             this.htmlElements.resumeButton.disabled = true;
             this.getVmMain().resume();
         };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         this.onResetButtonClick = (_event) => {
             this.cancelSpeech();
             this.cancelGeolocation(); // maybe a geolocation was waiting
@@ -318,11 +313,9 @@ export class UI {
                 frameInput.dispatchEvent(new Event("change"));
             }
         };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         this.onOutputOptionsButtonClick = (_event) => {
             this.togglePopoverHidden(this.htmlElements.outputOptionsPopover);
         };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         this.onConvertButtonClick = (_event) => {
             this.togglePopoverHidden(this.htmlElements.convertPopover);
         };
@@ -332,7 +325,6 @@ export class UI {
         this.onCompiledSearchButtonClick = () => {
             this.getCompiledCm().toggleSearch();
         };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         this.onExampleSearchInputInput = async (_event) => {
             const core = this.getCore();
             const config = core.getConfigMap();
@@ -372,13 +364,11 @@ export class UI {
                 }
             }
         };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         this.onExampleSearchClearButtonClick = (_event) => {
             const exampleSearchInput = this.htmlElements.exampleSearchInput;
             exampleSearchInput.value = '';
             exampleSearchInput.dispatchEvent(new Event("input"));
         };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         this.onFullscreenButtonClick = async (_event) => {
             const outputText = this.htmlElements.outputText;
             const fullscreenchangedHandler = (event) => {
@@ -394,9 +384,8 @@ export class UI {
             const frameInput = event.target;
             const value = Number(frameInput.value);
             this.getVmMain().frameTime(value);
-            this.htmlElements.frameInputLabelNumber.innerText = `${frameInput.value}`;
+            this.htmlElements.frameInputLabelNumber.innerText = frameInput.value;
         };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         this.onLabelAddButtonClick = (_event) => {
             const input = this.getBasicCm().getValue();
             const output = input ? UI.addLabels(input) : "";
@@ -404,7 +393,6 @@ export class UI {
                 this.getBasicCm().setValue(output);
             }
         };
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         this.onLabelRemoveButtonClick = (_event) => {
             const input = this.getBasicCm().getValue();
             const core = this.getCore();
@@ -412,7 +400,7 @@ export class UI {
             const usedLabels = semantics.getUsedLabels();
             const allUsedLabels = {};
             for (const type of Object.keys(usedLabels)) {
-                for (const label of Object.keys(usedLabels[type])) {
+                for (const label of Object.keys(usedLabels[type] ?? {})) {
                     allUsedLabels[label] = true;
                 }
             }
@@ -421,7 +409,7 @@ export class UI {
                 this.getBasicCm().setValue(output);
             }
         };
-        this.onBasicTextChange = async () => {
+        this.onBasicTextChange = () => {
             this.htmlElements.labelRemoveButton.disabled = true;
             if (this.htmlElements.autoCompileInput.checked) {
                 const compileButton = this.htmlElements.compileButton;
@@ -482,9 +470,7 @@ export class UI {
             config.database = database;
             const databaseMap = core.getDatabaseMap();
             const databaseItem = databaseMap[database];
-            if (databaseItem) {
-                this.updateConfigParameter("database", database);
-            }
+            this.updateConfigParameter("database", database);
             const exampleMap = await this.getExampleMap(databaseItem);
             this.setExampleSelectOptions(exampleMap, config.example, config.exampleFilter);
             // Clear search input when database changes
@@ -521,7 +507,7 @@ export class UI {
             const blob = new Blob([output], { type: "text/javascript" });
             const objectURL = window.URL.createObjectURL(blob);
             const win = window.open(objectURL, "Standalone Script", "width=640,height=300,resizable=yes,scrollbars=yes,dependent=yes");
-            if (win && win.focus) {
+            if (win) {
                 win.focus();
             }
             window.URL.revokeObjectURL(objectURL);
@@ -531,9 +517,15 @@ export class UI {
                 parseUserKeys: UI.parseUserKeys
             };
         };
-        this.fnOnKeyPressHandler = (event) => this.onOutputTextKeydown(event);
-        this.fnOnClickHandler = (event) => this.onOutputTextClick(event);
-        this.fnOnUserKeyClickHandler = (event) => this.onUserKeyClick(event);
+        this.fnOnKeyPressHandler = (event) => {
+            this.onOutputTextKeydown(event);
+        };
+        this.fnOnClickHandler = (event) => {
+            this.onOutputTextClick(event);
+        };
+        this.fnOnUserKeyClickHandler = (event) => {
+            this.onUserKeyClick(event);
+        };
         this.htmlElements = initHtmlElements();
     }
     debounce(func, getDelay) {
@@ -542,7 +534,14 @@ export class UI {
             const delay = getDelay(...args);
             clearTimeout(timeoutId);
             timeoutId = setTimeout(() => {
-                void func(...args);
+                try {
+                    void Promise.resolve(func(...args)).catch((error) => {
+                        console.error("UI: Debounced handler failed", error);
+                    });
+                }
+                catch (error) {
+                    console.error("UI: Debounced handler failed", error);
+                }
             }, delay);
         };
     }
@@ -568,7 +567,7 @@ export class UI {
     }
     cancelGeolocation() {
         if (this.geolocationPromiseRejecter) {
-            this.geolocationPromiseRejecter("ERROR: Geolocation request canceled.");
+            this.geolocationPromiseRejecter(new Error("ERROR: Geolocation request canceled."));
             this.geolocationPromiseRejecter = undefined;
         }
     }
@@ -596,7 +595,7 @@ export class UI {
                     resolve(key);
                 }
                 else {
-                    reject(key);
+                    reject(new Error(key));
                 }
             };
             script.addEventListener("load", onScriptLoad, false);
@@ -636,7 +635,7 @@ export class UI {
             button.textContent = name;
             button.setAttribute("data-key", String(code));
             button.setAttribute("aria-label", name);
-            button.title = `${name} (${code})`;
+            button.title = `${name} (${String(code)})`;
             userKeys.appendChild(button);
         }
         userKeys.hidden = !userKeys.childElementCount;
@@ -718,8 +717,8 @@ export class UI {
     logVoiceDebugInfo(selectedVoice) {
         const debug = this.getCore().getConfigMap().debug;
         if (debug > 1) {
-            const voicesString = window.speechSynthesis.getVoices().map((v, i) => `${i}: ${v.lang}: ${v.name}`).join("\n ");
-            const msg = `getSpeechSynthesisUtterance: voice=${selectedVoice?.lang}: ${selectedVoice?.name}, voices:\n ${voicesString}`;
+            const voicesString = window.speechSynthesis.getVoices().map((v, i) => `${String(i)}: ${v.lang}: ${v.name}`).join("\n ");
+            const msg = `getSpeechSynthesisUtterance: voice=${String(selectedVoice?.lang)}: ${String(selectedVoice?.name)}, voices:\n ${voicesString}`;
             console.log(msg);
             if (debug >= 16) {
                 this.addOutputText(msg + "\n");
@@ -730,7 +729,7 @@ export class UI {
         if (this.speechSynthesisUtterance) {
             return this.speechSynthesisUtterance;
         }
-        if (!window.speechSynthesis) {
+        if (!("speechSynthesis" in window)) {
             throw new Error("Speech Synthesis API is not supported in this browser.");
         }
         this.speechSynthesisUtterance = new SpeechSynthesisUtterance();
@@ -781,30 +780,6 @@ export class UI {
         this.errorShown = hasError;
         return hasError;
     }
-    static parseUserKeys(source) {
-        const keys = [];
-        for (const [index, line] of source.split(/\r?\n/).entries()) {
-            const declaration = /^\s*(?:\d+\s*)?(?:REM\s+|'\s*)CPCBasic-keys:\s*\[(.*)\]$/i.exec(line);
-            if (!declaration) {
-                continue;
-            }
-            const items = declaration[1].split(",");
-            if (items.length % 2 !== 0) {
-                console.warn(`CPCBasic-keys at line ${index + 1}: Wrong number of items: ${items.length}`);
-                continue;
-            }
-            for (let i = 0; i < items.length; i += 2) {
-                const [key, value] = [items[i], items[i + 1]];
-                const code = key.startsWith('"') ? key.charCodeAt(1) : Number(key);
-                const text = value.startsWith('"') ? value.slice(1, -1).replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))) : value.length ? String.fromCharCode(Number(value)) : "";
-                keys.push({
-                    code,
-                    text
-                });
-            }
-        }
-        return keys;
-    }
     beforeExecute() {
         this.htmlElements.convertPopover.hidden = true;
         this.htmlElements.convertButton.disabled = true;
@@ -852,7 +827,7 @@ export class UI {
             let lineNum = parseInt(lineParts[i], 10);
             if (isNaN(lineNum)) {
                 lineNum = lastLine + 1;
-                lineParts[i] = `${lineNum} ${lineParts[i]}`;
+                lineParts[i] = `${String(lineNum)} ${lineParts[i]}`;
             }
             lastLine = lineNum;
         }
@@ -881,7 +856,10 @@ export class UI {
         catch (error) {
             console.error("Load Example", scriptName, error);
         }
-        return example.script || "";
+        return this.getLoadedExampleScript(example);
+    }
+    getLoadedExampleScript(example) {
+        return example.script ?? "";
     }
     setImplementationSelectOptions(example) {
         const implementationSelect = this.htmlElements.implementationSelect;
@@ -984,7 +962,7 @@ export class UI {
         const key = event.key;
         let putKey = "";
         if (key.length === 1) {
-            if (event.ctrlKey === false) {
+            if (!event.ctrlKey) {
                 putKey = key;
             }
         }
@@ -1019,9 +997,9 @@ export class UI {
             textNode = caretPosition.offsetNode;
             offset = caretPosition.offset;
         }
-        else if (document.caretRangeFromPoint) {
+        else if (docWithCaretPosition.caretRangeFromPoint) {
             // Use WebKit-proprietary fallback method
-            const range = document.caretRangeFromPoint(e.clientX, e.clientY);
+            const range = docWithCaretPosition.caretRangeFromPoint(e.clientX, e.clientY);
             if (!range) {
                 return;
             }
@@ -1064,7 +1042,7 @@ export class UI {
         while ((match = rSearch.exec(urlQuery)) !== null) {
             const name = this.fnDecodeUri(match[1]);
             const value = this.fnDecodeUri(match[2]);
-            if (value !== null && config[name] !== undefined) {
+            if (Object.prototype.hasOwnProperty.call(config, name)) {
                 args.push(name + "=" + value);
             }
         }
@@ -1090,7 +1068,11 @@ export class UI {
         if (!window.locoVmWorker) {
             await this.loadScript(this.locoVmWorkerName, "");
         }
-        return window.locoVmWorker;
+        const worker = window.locoVmWorker;
+        if (!worker) {
+            throw new Error(`Failed to load worker script: ${this.locoVmWorkerName}`);
+        }
+        return worker;
     }
     async createWebWorker() {
         let worker;
@@ -1160,7 +1142,9 @@ export class UI {
                 enterButton: this.onEnterButtonClick,
                 executeButton: (event) => {
                     this.htmlElements.outputText.focus();
-                    this.onExecuteButtonClick(event);
+                    void this.onExecuteButtonClick(event).catch((error) => {
+                        console.error("UI: Failed to execute BASIC program", error);
+                    });
                 },
                 stopButton: this.onStopButtonClick,
                 pauseButton: this.onPauseButtonClick,
@@ -1181,11 +1165,15 @@ export class UI {
                 standaloneButton: this.onStandaloneButtonClick
             },
             input: {
-                exampleSearchInput: this.debounce((e) => { this.onExampleSearchInputInput(e); }, () => 400),
+                exampleSearchInput: this.debounce(this.onExampleSearchInputInput, () => 400),
             },
             keydown: {
-                exampleSearchInput: (e) => this.onExampleSearchInputKeydown(e),
-                exampleSelect: (e) => this.onExampleSelectKeydown(e)
+                exampleSearchInput: (e) => {
+                    this.onExampleSearchInputKeydown(e);
+                },
+                exampleSelect: (e) => {
+                    this.onExampleSelectKeydown(e);
+                }
             },
         };
         // Attach event listeners based on the eventHandlers map
@@ -1230,4 +1218,29 @@ export class UI {
         }, 10);
     }
 }
+UI.parseUserKeys = (source) => {
+    const keys = [];
+    for (const [index, line] of source.split(/\r?\n/).entries()) {
+        const declaration = /^\s*(?:\d+\s*)?(?:REM\s+|'\s*)CPCBasic-keys:\s*\[(.*)\]$/i.exec(line);
+        if (!declaration) {
+            continue;
+        }
+        ;
+        const items = declaration[1].split(",");
+        if (items.length % 2 !== 0) {
+            console.warn(`CPCBasic-keys at line ${String(index + 1)}: Wrong number of items: ${String(items.length)}`);
+            continue;
+        }
+        for (let i = 0; i < items.length; i += 2) {
+            const [key, value] = [items[i], items[i + 1]];
+            const code = key.startsWith('"') ? key.charCodeAt(1) : Number(key);
+            const text = value.startsWith('"') ? value.slice(1, -1).replace(/\\u([0-9a-f]{4})/gi, (_match, h) => String.fromCharCode(parseInt(h, 16))) : value.length ? String.fromCharCode(Number(value)) : "";
+            keys.push({
+                code,
+                text
+            });
+        }
+    }
+    return keys;
+};
 //# sourceMappingURL=UI.js.map

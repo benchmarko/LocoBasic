@@ -19189,12 +19189,12 @@
           if (depth == 0) {
               if (type < parser.minRepeatTerm && this.reducePos < this.pos)
                   this.reducePos = this.pos;
+              this.reduceContext(type, this.reducePos);
               this.pushState(parser.getGoto(this.state, type, true), this.reducePos);
               // Zero-depth reductions are a special case—they add stuff to
               // the stack without popping anything off.
               if (type < parser.minRepeatTerm)
                   this.storeNode(type, this.reducePos, this.reducePos, lookaheadRecord ? 8 : 4, true);
-              this.reduceContext(type, this.reducePos);
               return;
           }
           // Find the base index into `this.stack`, content after which will
@@ -19302,8 +19302,8 @@
               // Skipped or zero-length non-tree tokens don't move reducePos
               if (!skipped && (end > start || type <= parser.maxNode))
                   this.reducePos = end;
-              this.pushState(nextState, skipped ? start : Math.min(start, this.reducePos));
               this.shiftContext(type, start);
+              this.pushState(nextState, skipped ? start : Math.min(start, this.reducePos));
               if (type <= parser.maxNode)
                   this.buffer.push(type, start, end, 4);
           }
@@ -20940,8 +20940,9 @@
           if (dialect)
               for (let part of dialect.split(" ")) {
                   let id = values.indexOf(part);
-                  if (id >= 0)
-                      flags[id] = true;
+                  if (id < 0)
+                      throw new Error(`Undefined dialect ${part} specified`);
+                  flags[id] = true;
               }
           let disabled = null;
           for (let i = 0; i < values.length; i++)
@@ -30601,7 +30602,7 @@
       }
       function tokenBase(stream, state) {
         const ch = stream.next();
-        if (ch === null || ch === void 0) {
+        if (ch === void 0) {
           return null;
         }
         if (ch === ":" || ch === ";") {
@@ -30671,6 +30672,12 @@
     }
   }
 
+  function isSyntaxErrorResponse(value) {
+    if (typeof value !== "object" || value === null) {
+      return false;
+    }
+    return "lineno" in value && typeof value.lineno === "number" && "colno" in value && typeof value.colno === "number" && "message" in value && typeof value.message === "string";
+  }
   class VmMessageHandler {
     constructor(callbacks, postMessage) {
       this.code = "";
@@ -30723,9 +30730,12 @@ ${" ".repeat(colno - 1) + "^"}`;
           break;
         }
         case "input": {
-          setTimeout(async () => {
-            const input = await this.callbacks.onInput(data.prompt);
-            this.postMessage({ type: "input", input });
+          setTimeout(() => {
+            void this.callbacks.onInput(data.prompt).then((input) => {
+              this.postMessage({ type: "input", input });
+            }).catch((error) => {
+              console.error("VmMessageHandler: Failed to get input", error);
+            });
           }, 50);
           break;
         }
@@ -30733,11 +30743,14 @@ ${" ".repeat(colno - 1) + "^"}`;
           let res = data.result || "";
           if (res.startsWith("{")) {
             const json = JSON.parse(res);
+            if (!isSyntaxErrorResponse(json)) {
+              throw new Error("Invalid syntax-error response from worker");
+            }
             const { lineno, colno, message } = json;
             if (message === "No Error: Parsing successful!") {
               res = "";
             } else {
-              res = `Syntax error thrown at: Line ${lineno - 2}, col: ${colno}
+              res = `Syntax error thrown at: Line ${String(lineno - 2)}, col: ${String(colno)}
 ` + VmMessageHandler.describeError(this.code, lineno - 2, colno) + "\n" + message;
             }
           } else if (res === "Error: INFO: Program stopped") {
@@ -30771,12 +30784,16 @@ ${" ".repeat(colno - 1) + "^"}`;
     constructor(callbacks, createWebWorker) {
       this.workerOnMessageHandler = (event) => {
         const data = event.data;
-        this.messageHandler.handleMessage(data);
+        void this.messageHandler.handleMessage(data).catch((error) => {
+          console.error("VmMain: Failed to handle worker message", error);
+        });
       };
       this.handleBeforeUnload = () => {
         this.worker?.terminate();
       };
-      this.messageHandler = new VmMessageHandler(callbacks, (message) => this.postMessage(message));
+      this.messageHandler = new VmMessageHandler(callbacks, (message) => {
+        this.postMessage(message);
+      });
       this.createWebWorker = createWebWorker;
       window.addEventListener("beforeunload", this.handleBeforeUnload, { once: true });
     }
@@ -30838,7 +30855,9 @@ ${" ".repeat(colno - 1) + "^"}`;
             resolve("timeout");
           }, timeout);
         });
-        finishedPromise.then(() => clearTimeout(timeoutId));
+        void finishedPromise.then(() => {
+          clearTimeout(timeoutId);
+        });
         return Promise.race([finishedPromise, timeoutPromise]);
       }
       return Promise.resolve("Not running");
@@ -30908,7 +30927,7 @@ ${" ".repeat(colno - 1) + "^"}`;
     };
   }
   const escapeText = (str) => str.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  class UI {
+  const _UI = class _UI {
     constructor() {
       this.compiledMessages = [];
       this.compiledSource = "";
@@ -30967,12 +30986,12 @@ ${" ".repeat(colno - 1) + "^"}`;
         } else {
           userKeys.innerHTML += codes.map((code) => {
             const char = code === 32 ? "&nbsp;" : String.fromCharCode(code);
-            return `<button data-key="${code}" title="${char}">${char}</button>`;
+            return `<button data-key="${String(code)}" title="${char}">${char}</button>`;
           }).join("");
         }
       };
       this.onGeolocation = async () => {
-        if (navigator.geolocation) {
+        if ("geolocation" in navigator) {
           return new Promise((resolve, reject) => {
             this.geolocationPromiseRejecter = reject;
             const positionCallback = (position) => {
@@ -30985,7 +31004,7 @@ ${" ".repeat(colno - 1) + "^"}`;
               this.geolocationPromiseRejecter = void 0;
             };
             const rejectCallback = (error) => {
-              reject(`ERROR: Geolocation error (${error.code}): ${error.message}`);
+              reject(new Error(`ERROR: Geolocation error (${String(error.code)}): ${error.message}`));
               this.geolocationPromiseRejecter = void 0;
             };
             const options = {
@@ -30996,7 +31015,7 @@ ${" ".repeat(colno - 1) + "^"}`;
             navigator.geolocation.getCurrentPosition(positionCallback, rejectCallback, options);
           });
         }
-        return Promise.reject("ERROR: Geolocation is not supported by this browser.");
+        return Promise.reject(new Error("ERROR: Geolocation is not supported by this browser."));
       };
       this.onSpeak = async (text, pitch) => {
         const debug = this.getCore().getConfigMap().debug;
@@ -31005,19 +31024,20 @@ ${" ".repeat(colno - 1) + "^"}`;
         }
         const msg = await this.getSpeechSynthesisUtterance();
         if (this.htmlElements.stopButton.disabled) {
-          return Promise.reject("Speech canceled.");
+          return Promise.reject(new Error("Speech canceled."));
         }
         msg.text = text;
         msg.pitch = pitch;
         return new Promise((resolve, reject) => {
-          msg.onend = () => resolve();
+          msg.onend = () => {
+            resolve();
+          };
           msg.onerror = (event) => {
             reject(new Error(`Speech synthesis: ${event.error}`));
           };
           window.speechSynthesis.speak(msg);
         });
       };
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       this.onExecuteButtonClick = async (_event) => {
         if (this.hasCompiledError()) {
           return;
@@ -31033,7 +31053,7 @@ ${" ".repeat(colno - 1) + "^"}`;
         }
         if (this.compiledMessages.length) {
           const messageString = escapeText(this.compiledMessages.join("\n"));
-          this.addOutputText(`<hr><details><summary>Compile warning messages: ${this.compiledMessages.length}</summary>${messageString}</details>`);
+          this.addOutputText(`<hr><details><summary>Compile warning messages: ${String(this.compiledMessages.length)}</summary>${messageString}</details>`);
         }
         this.afterExecute();
       };
@@ -31051,12 +31071,11 @@ ${" ".repeat(colno - 1) + "^"}`;
           await this.onExecuteButtonClick(new Event("click"));
         }
       };
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       this.onCompileButtonClick = (_event) => {
         const core = this.getCore();
         this.htmlElements.compileButton.disabled = true;
         const input = this.getBasicCm().getValue();
-        UI.asyncDelay(() => {
+        _UI.asyncDelay(() => {
           const { compiledScript, messages } = core.compileScript(input);
           this.compiledMessages = messages;
           const basicCm = this.getBasicCm();
@@ -31071,7 +31090,6 @@ ${" ".repeat(colno - 1) + "^"}`;
           }
         }, 1);
       };
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       this.onEnterButtonClick = (_event) => {
         this.putKeys("\r");
         this.clickStartSpeechButton();
@@ -31112,7 +31130,6 @@ ${" ".repeat(colno - 1) + "^"}`;
         const outputConsoleInput = event.target;
         this.updateConfigParameter("outputConsole", outputConsoleInput.checked);
       };
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       this.onStopButtonClick = (_event) => {
         this.cancelSpeech();
         this.cancelGeolocation();
@@ -31125,7 +31142,6 @@ ${" ".repeat(colno - 1) + "^"}`;
         }
         this.getVmMain().stop();
       };
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       this.onPauseButtonClick = (_event) => {
         this.cancelSpeech();
         this.clickStartSpeechButton();
@@ -31133,13 +31149,11 @@ ${" ".repeat(colno - 1) + "^"}`;
         this.htmlElements.resumeButton.disabled = false;
         this.getVmMain().pause();
       };
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       this.onResumeButtonClick = (_event) => {
         this.htmlElements.pauseButton.disabled = false;
         this.htmlElements.resumeButton.disabled = true;
         this.getVmMain().resume();
       };
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       this.onResetButtonClick = (_event) => {
         this.cancelSpeech();
         this.cancelGeolocation();
@@ -31154,11 +31168,9 @@ ${" ".repeat(colno - 1) + "^"}`;
           frameInput.dispatchEvent(new Event("change"));
         }
       };
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       this.onOutputOptionsButtonClick = (_event) => {
         this.togglePopoverHidden(this.htmlElements.outputOptionsPopover);
       };
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       this.onConvertButtonClick = (_event) => {
         this.togglePopoverHidden(this.htmlElements.convertPopover);
       };
@@ -31168,7 +31180,6 @@ ${" ".repeat(colno - 1) + "^"}`;
       this.onCompiledSearchButtonClick = () => {
         this.getCompiledCm().toggleSearch();
       };
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       this.onExampleSearchInputInput = async (_event) => {
         const core = this.getCore();
         const config = core.getConfigMap();
@@ -31207,13 +31218,11 @@ ${" ".repeat(colno - 1) + "^"}`;
           }
         }
       };
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       this.onExampleSearchClearButtonClick = (_event) => {
         const exampleSearchInput = this.htmlElements.exampleSearchInput;
         exampleSearchInput.value = "";
         exampleSearchInput.dispatchEvent(new Event("input"));
       };
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       this.onFullscreenButtonClick = async (_event) => {
         const outputText = this.htmlElements.outputText;
         const fullscreenchangedHandler = (event) => {
@@ -31229,17 +31238,15 @@ ${" ".repeat(colno - 1) + "^"}`;
         const frameInput = event.target;
         const value = Number(frameInput.value);
         this.getVmMain().frameTime(value);
-        this.htmlElements.frameInputLabelNumber.innerText = `${frameInput.value}`;
+        this.htmlElements.frameInputLabelNumber.innerText = frameInput.value;
       };
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       this.onLabelAddButtonClick = (_event) => {
         const input = this.getBasicCm().getValue();
-        const output = input ? UI.addLabels(input) : "";
+        const output = input ? _UI.addLabels(input) : "";
         if (output && output !== input) {
           this.getBasicCm().setValue(output);
         }
       };
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       this.onLabelRemoveButtonClick = (_event) => {
         const input = this.getBasicCm().getValue();
         const core = this.getCore();
@@ -31247,16 +31254,16 @@ ${" ".repeat(colno - 1) + "^"}`;
         const usedLabels = semantics.getUsedLabels();
         const allUsedLabels = {};
         for (const type of Object.keys(usedLabels)) {
-          for (const label of Object.keys(usedLabels[type])) {
+          for (const label of Object.keys(usedLabels[type] ?? {})) {
             allUsedLabels[label] = true;
           }
         }
-        const output = UI.removeUnusedLabels(input, allUsedLabels);
+        const output = _UI.removeUnusedLabels(input, allUsedLabels);
         if (output && output !== input) {
           this.getBasicCm().setValue(output);
         }
       };
-      this.onBasicTextChange = async () => {
+      this.onBasicTextChange = () => {
         this.htmlElements.labelRemoveButton.disabled = true;
         if (this.htmlElements.autoCompileInput.checked) {
           const compileButton = this.htmlElements.compileButton;
@@ -31315,9 +31322,7 @@ ${" ".repeat(colno - 1) + "^"}`;
         config.database = database;
         const databaseMap = core.getDatabaseMap();
         const databaseItem = databaseMap[database];
-        if (databaseItem) {
-          this.updateConfigParameter("database", database);
-        }
+        this.updateConfigParameter("database", database);
         const exampleMap = await this.getExampleMap(databaseItem);
         this.setExampleSelectOptions(exampleMap, config.example, config.exampleFilter);
         const exampleSelect = this.htmlElements.exampleSelect;
@@ -31341,7 +31346,7 @@ ${" ".repeat(colno - 1) + "^"}`;
         });
         const example = this.getExampleName();
         const filename = `${example}.svg`;
-        UI.fnDownloadBlob(svgBlob, filename);
+        _UI.fnDownloadBlob(svgBlob, filename);
       };
       this.onStandaloneButtonClick = async () => {
         const locoVmWorker = await this.getLocoVmWorker();
@@ -31352,19 +31357,25 @@ ${" ".repeat(colno - 1) + "^"}`;
         const blob = new Blob([output], { type: "text/javascript" });
         const objectURL = window.URL.createObjectURL(blob);
         const win = window.open(objectURL, "Standalone Script", "width=640,height=300,resizable=yes,scrollbars=yes,dependent=yes");
-        if (win && win.focus) {
+        if (win) {
           win.focus();
         }
         window.URL.revokeObjectURL(objectURL);
       };
       this.testGetMethods = () => {
         return {
-          parseUserKeys: UI.parseUserKeys
+          parseUserKeys: _UI.parseUserKeys
         };
       };
-      this.fnOnKeyPressHandler = (event) => this.onOutputTextKeydown(event);
-      this.fnOnClickHandler = (event) => this.onOutputTextClick(event);
-      this.fnOnUserKeyClickHandler = (event) => this.onUserKeyClick(event);
+      this.fnOnKeyPressHandler = (event) => {
+        this.onOutputTextKeydown(event);
+      };
+      this.fnOnClickHandler = (event) => {
+        this.onOutputTextClick(event);
+      };
+      this.fnOnUserKeyClickHandler = (event) => {
+        this.onUserKeyClick(event);
+      };
       this.htmlElements = initHtmlElements();
     }
     debounce(func, getDelay) {
@@ -31373,7 +31384,13 @@ ${" ".repeat(colno - 1) + "^"}`;
         const delay = getDelay(...args);
         clearTimeout(timeoutId);
         timeoutId = setTimeout(() => {
-          void func(...args);
+          try {
+            void Promise.resolve(func(...args)).catch((error) => {
+              console.error("UI: Debounced handler failed", error);
+            });
+          } catch (error) {
+            console.error("UI: Debounced handler failed", error);
+          }
         }, delay);
       };
     }
@@ -31399,7 +31416,7 @@ ${" ".repeat(colno - 1) + "^"}`;
     }
     cancelGeolocation() {
       if (this.geolocationPromiseRejecter) {
-        this.geolocationPromiseRejecter("ERROR: Geolocation request canceled.");
+        this.geolocationPromiseRejecter(new Error("ERROR: Geolocation request canceled."));
         this.geolocationPromiseRejecter = void 0;
       }
     }
@@ -31425,7 +31442,7 @@ ${" ".repeat(colno - 1) + "^"}`;
           if (type === "load") {
             resolve(key);
           } else {
-            reject(key);
+            reject(new Error(key));
           }
         };
         script.addEventListener("load", onScriptLoad, false);
@@ -31465,7 +31482,7 @@ ${" ".repeat(colno - 1) + "^"}`;
         button.textContent = name;
         button.setAttribute("data-key", String(code));
         button.setAttribute("aria-label", name);
-        button.title = `${name} (${code})`;
+        button.title = `${name} (${String(code)})`;
         userKeys.appendChild(button);
       }
       userKeys.hidden = !userKeys.childElementCount;
@@ -31541,8 +31558,8 @@ ${" ".repeat(colno - 1) + "^"}`;
     logVoiceDebugInfo(selectedVoice) {
       const debug = this.getCore().getConfigMap().debug;
       if (debug > 1) {
-        const voicesString = window.speechSynthesis.getVoices().map((v, i) => `${i}: ${v.lang}: ${v.name}`).join("\n ");
-        const msg = `getSpeechSynthesisUtterance: voice=${selectedVoice?.lang}: ${selectedVoice?.name}, voices:
+        const voicesString = window.speechSynthesis.getVoices().map((v, i) => `${String(i)}: ${v.lang}: ${v.name}`).join("\n ");
+        const msg = `getSpeechSynthesisUtterance: voice=${String(selectedVoice?.lang)}: ${String(selectedVoice?.name)}, voices:
  ${voicesString}`;
         console.log(msg);
         if (debug >= 16) {
@@ -31554,7 +31571,7 @@ ${" ".repeat(colno - 1) + "^"}`;
       if (this.speechSynthesisUtterance) {
         return this.speechSynthesisUtterance;
       }
-      if (!window.speechSynthesis) {
+      if (!("speechSynthesis" in window)) {
         throw new Error("Speech Synthesis API is not supported in this browser.");
       }
       this.speechSynthesisUtterance = new SpeechSynthesisUtterance();
@@ -31604,30 +31621,6 @@ ${" ".repeat(colno - 1) + "^"}`;
       this.errorShown = hasError;
       return hasError;
     }
-    static parseUserKeys(source) {
-      const keys = [];
-      for (const [index, line] of source.split(/\r?\n/).entries()) {
-        const declaration = /^\s*(?:\d+\s*)?(?:REM\s+|'\s*)CPCBasic-keys:\s*\[(.*)\]$/i.exec(line);
-        if (!declaration) {
-          continue;
-        }
-        const items = declaration[1].split(",");
-        if (items.length % 2 !== 0) {
-          console.warn(`CPCBasic-keys at line ${index + 1}: Wrong number of items: ${items.length}`);
-          continue;
-        }
-        for (let i = 0; i < items.length; i += 2) {
-          const [key, value] = [items[i], items[i + 1]];
-          const code = key.startsWith('"') ? key.charCodeAt(1) : Number(key);
-          const text = value.startsWith('"') ? value.slice(1, -1).replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))) : value.length ? String.fromCharCode(Number(value)) : "";
-          keys.push({
-            code,
-            text
-          });
-        }
-      }
-      return keys;
-    }
     beforeExecute() {
       this.htmlElements.convertPopover.hidden = true;
       this.htmlElements.convertButton.disabled = true;
@@ -31642,7 +31635,7 @@ ${" ".repeat(colno - 1) + "^"}`;
       const userKeys = this.htmlElements.userKeys;
       userKeys.addEventListener("click", this.fnOnUserKeyClickHandler, false);
       this.clearUiKeys();
-      const keys = UI.parseUserKeys(this.compiledSource);
+      const keys = _UI.parseUserKeys(this.compiledSource);
       this.appendUiKeys(keys);
     }
     afterExecute() {
@@ -31672,7 +31665,7 @@ ${" ".repeat(colno - 1) + "^"}`;
         let lineNum = parseInt(lineParts[i], 10);
         if (isNaN(lineNum)) {
           lineNum = lastLine + 1;
-          lineParts[i] = `${lineNum} ${lineParts[i]}`;
+          lineParts[i] = `${String(lineNum)} ${lineParts[i]}`;
         }
         lastLine = lineNum;
       }
@@ -31700,7 +31693,10 @@ ${" ".repeat(colno - 1) + "^"}`;
       } catch (error) {
         console.error("Load Example", scriptName, error);
       }
-      return example.script || "";
+      return this.getLoadedExampleScript(example);
+    }
+    getLoadedExampleScript(example) {
+      return example.script ?? "";
     }
     setImplementationSelectOptions(example) {
       const implementationSelect = this.htmlElements.implementationSelect;
@@ -31800,7 +31796,7 @@ ${" ".repeat(colno - 1) + "^"}`;
       const key = event.key;
       let putKey = "";
       if (key.length === 1) {
-        if (event.ctrlKey === false) {
+        if (!event.ctrlKey) {
           putKey = key;
         }
       } else {
@@ -31833,8 +31829,8 @@ ${" ".repeat(colno - 1) + "^"}`;
         }
         textNode = caretPosition.offsetNode;
         offset = caretPosition.offset;
-      } else if (document.caretRangeFromPoint) {
-        const range = document.caretRangeFromPoint(e.clientX, e.clientY);
+      } else if (docWithCaretPosition.caretRangeFromPoint) {
+        const range = docWithCaretPosition.caretRangeFromPoint(e.clientX, e.clientY);
         if (!range) {
           return;
         }
@@ -31875,7 +31871,7 @@ ${" ".repeat(colno - 1) + "^"}`;
       while ((match = rSearch.exec(urlQuery)) !== null) {
         const name = this.fnDecodeUri(match[1]);
         const value = this.fnDecodeUri(match[2]);
-        if (value !== null && config[name] !== void 0) {
+        if (Object.prototype.hasOwnProperty.call(config, name)) {
           args.push(name + "=" + value);
         }
       }
@@ -31901,7 +31897,11 @@ ${" ".repeat(colno - 1) + "^"}`;
       if (!window.locoVmWorker) {
         await this.loadScript(this.locoVmWorkerName, "");
       }
-      return window.locoVmWorker;
+      const worker = window.locoVmWorker;
+      if (!worker) {
+        throw new Error(`Failed to load worker script: ${this.locoVmWorkerName}`);
+      }
+      return worker;
     }
     async createWebWorker() {
       let worker;
@@ -31965,7 +31965,9 @@ ${" ".repeat(colno - 1) + "^"}`;
           enterButton: this.onEnterButtonClick,
           executeButton: (event) => {
             this.htmlElements.outputText.focus();
-            this.onExecuteButtonClick(event);
+            void this.onExecuteButtonClick(event).catch((error) => {
+              console.error("UI: Failed to execute BASIC program", error);
+            });
           },
           stopButton: this.onStopButtonClick,
           pauseButton: this.onPauseButtonClick,
@@ -31986,13 +31988,15 @@ ${" ".repeat(colno - 1) + "^"}`;
           standaloneButton: this.onStandaloneButtonClick
         },
         input: {
-          exampleSearchInput: this.debounce((e) => {
-            this.onExampleSearchInputInput(e);
-          }, () => 400)
+          exampleSearchInput: this.debounce(this.onExampleSearchInputInput, () => 400)
         },
         keydown: {
-          exampleSearchInput: (e) => this.onExampleSearchInputKeydown(e),
-          exampleSelect: (e) => this.onExampleSelectKeydown(e)
+          exampleSearchInput: (e) => {
+            this.onExampleSearchInputKeydown(e);
+          },
+          exampleSelect: (e) => {
+            this.onExampleSelectKeydown(e);
+          }
         }
       };
       Object.entries(eventHandlers).forEach(([eventType, handlers]) => {
@@ -32023,7 +32027,7 @@ ${" ".repeat(colno - 1) + "^"}`;
       const messageHandlerCallbacks = this.createMessageHandlerCallbacks();
       this.vmMain = new VmMain(messageHandlerCallbacks, () => this.createWebWorker());
       this.htmlElements.exampleSearchInput.value = config.exampleFilter;
-      UI.asyncDelay(() => {
+      _UI.asyncDelay(() => {
         const databaseMap = core.initDatabaseMap();
         this.setDatabaseSelectOptions(databaseMap, config.database);
         const url = window.location.href;
@@ -32031,7 +32035,32 @@ ${" ".repeat(colno - 1) + "^"}`;
         this.htmlElements.databaseSelect.dispatchEvent(new Event("change"));
       }, 10);
     }
-  }
+  };
+  _UI.parseUserKeys = (source) => {
+    const keys = [];
+    for (const [index, line] of source.split(/\r?\n/).entries()) {
+      const declaration = /^\s*(?:\d+\s*)?(?:REM\s+|'\s*)CPCBasic-keys:\s*\[(.*)\]$/i.exec(line);
+      if (!declaration) {
+        continue;
+      }
+      const items = declaration[1].split(",");
+      if (items.length % 2 !== 0) {
+        console.warn(`CPCBasic-keys at line ${String(index + 1)}: Wrong number of items: ${String(items.length)}`);
+        continue;
+      }
+      for (let i = 0; i < items.length; i += 2) {
+        const [key, value] = [items[i], items[i + 1]];
+        const code = key.startsWith('"') ? key.charCodeAt(1) : Number(key);
+        const text = value.startsWith('"') ? value.slice(1, -1).replace(/\\u([0-9a-f]{4})/gi, (_match, h) => String.fromCharCode(parseInt(h, 16))) : value.length ? String.fromCharCode(Number(value)) : "";
+        keys.push({
+          code,
+          text
+        });
+      }
+    }
+    return keys;
+  };
+  let UI = _UI;
 
   exports.UI = UI;
 

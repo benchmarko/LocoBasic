@@ -2,9 +2,13 @@ import { VmMessageHandler } from "./VmMessageHandler";
 export class NodeVmMain {
     constructor(callbacks, createNodeWorker) {
         this.workerOnMessageHandler = (data) => {
-            this.messageHandler.handleMessage(data);
+            void this.messageHandler.handleMessage(data).catch((error) => {
+                console.error("NodeVmMain: Failed to handle worker message", error);
+            });
         };
-        this.messageHandler = new VmMessageHandler(callbacks, (message) => this.postMessage(message));
+        this.messageHandler = new VmMessageHandler(callbacks, (message) => {
+            this.postMessage(message);
+        });
         this.createNodeWorker = createNodeWorker;
     }
     postMessage(message) {

@@ -1,4 +1,15 @@
 import { basicErrors } from "./Constants";
+function isSyntaxErrorResponse(value) {
+    if (typeof value !== "object" || value === null) {
+        return false;
+    }
+    return "lineno" in value
+        && typeof value.lineno === "number"
+        && "colno" in value
+        && typeof value.colno === "number"
+        && "message" in value
+        && typeof value.message === "string";
+}
 export class VmMessageHandler {
     constructor(callbacks, postMessage) {
         this.code = "";
@@ -52,9 +63,12 @@ export class VmMessageHandler {
                 break;
             }
             case 'input': {
-                setTimeout(async () => {
-                    const input = await this.callbacks.onInput(data.prompt);
-                    this.postMessage({ type: 'input', input });
+                setTimeout(() => {
+                    void this.callbacks.onInput(data.prompt).then((input) => {
+                        this.postMessage({ type: 'input', input });
+                    }).catch((error) => {
+                        console.error("VmMessageHandler: Failed to get input", error);
+                    });
                 }, 50); // 50ms delay to allow UI update
                 break;
             }
@@ -62,12 +76,15 @@ export class VmMessageHandler {
                 let res = data.result || "";
                 if (res.startsWith("{")) {
                     const json = JSON.parse(res);
+                    if (!isSyntaxErrorResponse(json)) {
+                        throw new Error("Invalid syntax-error response from worker");
+                    }
                     const { lineno, colno, message } = json;
                     if (message === "No Error: Parsing successful!") {
                         res = "";
                     }
                     else {
-                        res = `Syntax error thrown at: Line ${lineno - 2}, col: ${colno}\n`
+                        res = `Syntax error thrown at: Line ${String(lineno - 2)}, col: ${String(colno)}\n`
                             + VmMessageHandler.describeError(this.code, lineno - 2, colno) + "\n"
                             + message;
                     }
