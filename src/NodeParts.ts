@@ -45,24 +45,26 @@ type NodeKeyPressType = {
     shift: boolean;
 }
 
-declare function require(name: string): NodeFs | NodeHttps | NodeModule | NodePath | NodeReadline | NodeVm | NodeWorkerThreads | NodeWorkerFnType;
+declare function require(name: string): NodeFs | NodeHttps | NodeJS.Module | NodePath | NodeReadline | NodeVm | NodeWorkerThreads | NodeWorkerFnType;
 
 export class NodeParts {
     private nodeVmMain?: NodeVmMain;
     private locoVmWorkerName = "";
-    private readonly loadedNodeModules: Record<string, ReturnType<typeof require>> = {};
-    private modulePath = "";
+    private readonly loadedNodeModules: Partial<Record<string, ReturnType<typeof require>>> = {};
     private fnOnKeyPressHandler?: (chunk: string, key: NodeKeyPressType) => void;
 
-    private getNodeModule<T>(module: string): T {
-        if (!this.loadedNodeModules[module]) {
-            this.loadedNodeModules[module] = require(module);
+    private getNodeModule(module: string): ReturnType<typeof require> {
+        const cached = this.loadedNodeModules[module];
+        if (cached) {
+            return cached;
         }
-        return this.loadedNodeModules[module] as T;
+        const loaded = require(module);
+        this.loadedNodeModules[module] = loaded;
+        return loaded;
     }
 
     private getNodePath() {
-        return this.getNodeModule<NodePath>("path");
+        return this.getNodeModule("path") as NodePath;
     }
 
     private nodeGetAbsolutePath(name: string) {
@@ -74,16 +76,7 @@ export class NodeParts {
     }
 
     private async nodeReadFile(name: string): Promise<string> {
-        const nodeFs = this.getNodeModule<NodeFs>("fs");
-
-        if (!module) {
-            const module = this.getNodeModule<NodeModule>("module");
-            this.modulePath = module.path || "";
-
-            if (!this.modulePath) {
-                console.warn("nodeReadFile: Cannot determine module path");
-            }
-        }
+        const nodeFs = this.getNodeModule("fs") as NodeFs;
 
         try {
             return await nodeFs.promises.readFile(name, "utf8");
@@ -94,7 +87,7 @@ export class NodeParts {
     }
 
     private async nodeReadUrl(url: string): Promise<string> {
-        const nodeHttps = this.getNodeModule<NodeHttps>("https");
+        const nodeHttps = this.getNodeModule("https") as NodeHttps;
 
         return new Promise((resolve, reject) => {
             nodeHttps.get(url, (resp) => {
@@ -115,7 +108,7 @@ export class NodeParts {
     }
 
     private createNodeWorker(): NodeWorkerType {
-        const nodeWorkerThreads = this.getNodeModule<NodeWorkerThreads>("worker_threads");
+        const nodeWorkerThreads = this.getNodeModule("worker_threads") as NodeWorkerThreads;
         const path = this.getNodePath();
 
         return new nodeWorkerThreads.Worker(path.resolve(__dirname, this.locoVmWorkerName));
@@ -124,7 +117,7 @@ export class NodeParts {
     private getNodeWorkerFn(workerFile: string): NodeWorkerFnType {
         const path = this.getNodePath();
         const workerFnPath = path.resolve(__dirname, workerFile);
-        return this.getNodeModule<NodeWorkerFnType>(workerFnPath);
+        return this.getNodeModule(workerFnPath) as NodeWorkerFnType;
     }
 
     private static isUrl(s: string) {
@@ -135,12 +128,13 @@ export class NodeParts {
         return NodeParts.isUrl(fileOrUrl) ? this.nodeReadUrl(fileOrUrl) : this.nodeReadFile(fileOrUrl);
     };
 
-    private keepRunning(fn: () => void, timeout: number): Promise<void> {
+    private async keepRunning(fn: () => void | Promise<void>, timeout: number): Promise<void> {
         const timerId = setTimeout(() => { }, timeout);
-        return (async () => {
-            fn();
+        try {
+            await fn();
+        } finally {
             clearTimeout(timerId);
-        })();
+        }
     }
 
     /* TODO
@@ -175,22 +169,20 @@ export class NodeParts {
     */
 
     private fnOnKeypress(_chunk: string, key: NodeKeyPressType) {
-        if (key) {
-            const keySequenceCode = key.sequence.charCodeAt(0);
-            if (key.name === 'c' && key.ctrl === true) {
-                // key: '<char>' { sequence: '\x03', name: 'c', ctrl: true, meta: false, shift: false }
-                process.exit();
-            } else if (key.name === "escape") {
-                this.getNodeVmMain().stop(); // request stop
-            } else if (keySequenceCode === 0x0d || (keySequenceCode >= 32 && keySequenceCode <= 128)) {
-                //this.putKeyInBuffer(key.sequence);
-                this.getNodeVmMain().putKeys(key.sequence);
-            }
+        const keySequenceCode = key.sequence.charCodeAt(0);
+        if (key.name === 'c' && key.ctrl) {
+            // key: '<char>' { sequence: '\x03', name: 'c', ctrl: true, meta: false, shift: false }
+            process.exit();
+        } else if (key.name === "escape") {
+            this.getNodeVmMain().stop(); // request stop
+        } else if (keySequenceCode === 0x0d || (keySequenceCode >= 32 && keySequenceCode <= 128)) {
+            //this.putKeyInBuffer(key.sequence);
+            this.getNodeVmMain().putKeys(key.sequence);
         }
     }
 
     private initKeyboardInput() {
-        const nodeReadline = this.getNodeModule<NodeReadline>("readline");
+        const nodeReadline = this.getNodeModule("readline") as NodeReadline;
 
         if (process.stdin.isTTY) {
             nodeReadline.emitKeypressEvents(process.stdin);
@@ -216,12 +208,13 @@ export class NodeParts {
                 const input = ""; //TODO
                 return Promise.resolve(input);
             },
-            onGeolocation: async () => {
+            onGeolocation: () => {
                 // TODO
-                return '';
+                return Promise.resolve("");
             },
-            onSpeak: async () => {
+            onSpeak: () => {
                 // TODO
+                return Promise.resolve();
             }
         };
         return callbacks;
@@ -270,7 +263,7 @@ export class NodeParts {
             return;
         }
 
-        if (messages) {
+        if (messages.length > 0) {
             console.log(messages.join("\n"));
         }
 
@@ -324,8 +317,11 @@ export class NodeParts {
         } catch (error) {
             console.error("Load Example", scriptName, error);
         }
-        return example.script || "";
+        return this.getLoadedExampleScript(example);
+    }
 
+    private getLoadedExampleScript(example: ExampleType): string {
+        return example.script ?? "";
     }
 
     public async nodeMain(core: ICore, locoVmWorkerName: string): Promise<void> {
@@ -337,24 +333,24 @@ export class NodeParts {
 
         if (config.input) {
             return this.keepRunning(async () => {
-                this.start(core, config.input);
+                await this.start(core, config.input);
             }, 5000);
 
         } else if (config.fileName) {
             return this.keepRunning(async () => {
                 const inputFromFile = await this.nodeReadFile(config.fileName);
-                this.start(core, inputFromFile);
+                await this.start(core, inputFromFile);
             }, 5000);
 
         } else if (config.example) {
             const databaseMap = core.initDatabaseMap();
             const database = config.database;
-            const databaseItem = databaseMap[database];
 
-            if (!databaseItem) {
+            if (!Object.prototype.hasOwnProperty.call(databaseMap, database)) {
                 console.error(`Error: Database ${database} not found in ${config.databaseDirs}`);
                 return;
             }
+            const databaseItem = databaseMap[database];
 
             return this.keepRunning(async () => {
                 if (!NodeParts.isUrl(databaseItem.source)) {
@@ -366,7 +362,7 @@ export class NodeParts {
                 const example = core.getExample(exampleName);
                 if (example) {
                     const script = await this.getExampleScript(example, core);
-                    this.start(core, script);
+                    await this.start(core, script);
                 } else {
                     console.error(`Error: Example not found: ${exampleName}`);
                 }

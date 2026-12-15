@@ -57,5 +57,7 @@ if (typeof window !== "undefined") {
         ui.onWindowLoadContinue(core, locoVmWorkerName);
     };
 } else { // node.js
-    new NodeParts().nodeMain(core, locoVmWorkerName);
+    void new NodeParts().nodeMain(core, locoVmWorkerName).catch((error: unknown) => {
+        console.error("Node main failed:", error);
+    });
 }

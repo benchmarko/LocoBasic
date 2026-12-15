@@ -204,7 +204,7 @@ SUB record(x)
         END IF
     END IF
 END SUB
-CALL record(${input})`);
+CALL record(${String(input)})`);
 
         expect(result.compiledScript).not.toContain("ERROR:");
         const execution = runInNewContext(`(async () => {${result.compiledScript}; return answer;})()`, { _o: {} }) as Promise<number>;
@@ -237,7 +237,7 @@ CALL record(${input})`);
                     move: (...args: number[]) => { commands.push(["move", ...args]); },
                     draw: (...args: number[]) => { commands.push(["draw", ...args]); },
                     time: () => ticks,
-                    frame: async () => { ticks += 3; }
+                    frame: () => { ticks += 3; return Promise.resolve(); }
                 }
             }, { timeout: 1000 }) as Promise<void>;
             await execution;
@@ -277,7 +277,7 @@ CALL record(${input})`);
                         return (seed - 1) / 2147483646;
                     },
                     time: () => ticks,
-                    frame: async () => { ticks += 200; }
+                    frame: () => { ticks += 200; return Promise.resolve(); }
                 })
             }, { timeout: 1000 }) as Promise<void>;
             await execution;
@@ -312,7 +312,7 @@ CALL record(${input})`);
                     move: (...args: number[]) => { commands.push(["move", ...args]); },
                     draw: (...args: number[]) => { commands.push(["draw", ...args]); },
                     time: () => ticks,
-                    frame: async () => { ticks += 150; }
+                    frame: () => { ticks += 150; return Promise.resolve(); }
                 })
             }, { timeout: 1000 }) as Promise<void>;
             await execution;

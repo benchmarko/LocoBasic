@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Core } from "../src/Core";
-import type { ConfigType } from "../src/Interfaces";
+import type { ConfigType, ExampleType } from "../src/Interfaces";
 
 function createCore(syntax: ConfigType["syntax"]) {
     return new Core({
@@ -56,8 +56,8 @@ describe("Core syntax target", () => {
             });
 
             const example = core.getExample("test");
-            expect(example.implementation).toBe("compact");
-            expect(example.script).toBe('10 PRINT "compact"');
+            expect((example as ExampleType).implementation).toBe("compact");
+            expect((example as ExampleType).script).toBe('10 PRINT "compact"');
         });
     });
 

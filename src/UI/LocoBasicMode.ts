@@ -50,7 +50,7 @@ export class LocoBasicMode {
 
         function tokenBase(stream: StringStream, state: State) {
             const ch = stream.next();
-            if (ch === null || ch === undefined) {
+            if (ch === undefined) {
                 return null;
             }
 

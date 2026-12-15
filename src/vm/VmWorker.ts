@@ -1,6 +1,10 @@
 import type { BrowserWorkerThreadsType, MessageFromWorker, MessageToWorker, NodeWorkerThreadsType, VmApi, VmInstructionName } from "../Interfaces";
 
-declare function require(name: string): NodeWorkerThreadsType;
+type NodeWorkerThreadsModuleType = Omit<NodeWorkerThreadsType, "parentPort"> & {
+    parentPort: NodeWorkerThreadsType["parentPort"] | null;
+};
+
+declare function require(name: string): NodeWorkerThreadsModuleType;
 
 type RecursiveArray<T> = T | RecursiveArray<T>[];
 type RestoreMapType = Record<string, number>;
@@ -133,7 +137,7 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
         _stopRequested: false,
         _pausePromise: undefined as Promise<void> | undefined,
         _pauseResolvedFn: undefined as ((value: string) => void) | undefined,
-        _timerMap: {} as Record<number, TimerType>,
+        _timerMap: {} as Partial<Record<number, TimerType>>,
         _vpos: 0,
         _zone: 13,
 
@@ -168,7 +172,10 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
             return str;
         },
 
-        formatNumber1: (arg: number) => (arg >= 0 ? ` ${arg} ` : `${arg} `),
+        formatNumber1: (arg: number) => {
+            const value = String(arg);
+            return arg >= 0 ? ` ${value} ` : `${value} `;
+        },
 
         formatNumberArgs: (args: (string | number | undefined)[]) => args.map((arg) => (typeof arg === "number") ? vm.formatNumber1(arg) : arg),
 
@@ -194,7 +201,9 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
 
                 case 'pause':
                     vm._pausePromise = new Promise<void>((resolve) => {
-                        vm._pauseResolvedFn = () => resolve();
+                        vm._pauseResolvedFn = () => {
+                            resolve();
+                        };
                     });
                     vm.pauseAllTimers();
                     break;
@@ -282,8 +291,11 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
             const timerObj = vm._timerMap[timer];
             if (timerObj) {
                 timerObj.time = vm.time();
-                timerObj.id = timerObj.repeat ? setInterval(() => timerObj.fn(), timerObj.timeout) :
-                    setTimeout(() => timerObj.fn(), timerObj.timeout);
+                timerObj.id = timerObj.repeat ? setInterval(() => {
+                    timerObj.fn();
+                }, timerObj.timeout) : setTimeout(() => {
+                    timerObj.fn();
+                }, timerObj.timeout);
             }
         },
 
@@ -309,7 +321,9 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
         abs: (num: number) => Math.abs(num),
 
         after: (timeout: number, timer: number, fn: () => void) => {
-            vm.createTimer(timer, () => fn(), timeout * 20, false);
+            vm.createTimer(timer, () => {
+                fn();
+            }, timeout * 20, false);
         },
 
         asc: (str: string | undefined) => String(str).charCodeAt(0),
@@ -382,20 +396,28 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
             return createRecursiveArray(0);
         },
 
-        dim1: (num: number, value: string | number = 0) => new Array(num + 1).fill(value),
+        dim1: (num: number, value: string | number = 0) => Array<string | number>(num + 1).fill(value),
 
         dim1i16: (num: number) => new Int16Array(num + 1),
 
-        draw: (x: number, y: number, pen?: number) => vm.graDrawMovePlot("L", x, y, pen),
+        draw: (x: number, y: number, pen?: number) => {
+            vm.graDrawMovePlot("L", x, y, pen);
+        },
 
-        drawr: (x: number, y: number, pen?: number) => vm.graDrawMovePlot("l", x, y, pen),
+        drawr: (x: number, y: number, pen?: number) => {
+            vm.graDrawMovePlot("l", x, y, pen);
+        },
 
-        end: () => vm.flush(),
+        end: () => {
+            vm.flush();
+        },
 
         escapeText: (str: string): string => str.replace(/&/g, "&amp;").replace(/</g, "&lt;"),
 
         every: (timeout: number, timer: number, fn: () => void) => {
-            vm.createTimer(timer, () => fn(), timeout * 20, true);
+            vm.createTimer(timer, () => {
+                fn();
+            }, timeout * 20, true);
         },
 
         exp: (num: number) => Math.exp(num),
@@ -469,7 +491,7 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
             if (!vm._graGraphicsPathBuffer.length && type !== "M" && type !== "P") { // path must start with an absolute move
                 vm._graLastEmittedX = vm._graGraphicsX + vm._graOriginX;
                 vm._graLastEmittedY = 399 - vm._graGraphicsY - vm._graOriginY;
-                vm._graGraphicsPathBuffer += `M${vm._graLastEmittedX} ${vm._graLastEmittedY}`;
+                vm._graGraphicsPathBuffer += `M${String(vm._graLastEmittedX)} ${String(vm._graLastEmittedY)}`;
             }
 
             const isAbsolute = type === type.toUpperCase();
@@ -504,27 +526,27 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
                 if (isAbsolute) {
                     // Absolute L command
                     if (y === vm._graLastEmittedY) {
-                        svgPathCmd = `H${x}`;  // Horizontal line to x
+                        svgPathCmd = `H${String(x)}`;  // Horizontal line to x
                     } else if (x === vm._graLastEmittedX) {
-                        svgPathCmd = `V${y}`;  // Vertical line to y
+                        svgPathCmd = `V${String(y)}`;  // Vertical line to y
                     } else {
-                        svgPathCmd = `${type}${x} ${y}`;  // Diagonal line
+                        svgPathCmd = `${type}${String(x)} ${String(y)}`;  // Diagonal line
                     }
                 } else {
                     // Relative l command
                     if (x === 0) {
-                        svgPathCmd = `v${y}`;  // Vertical line by y
+                        svgPathCmd = `v${String(y)}`;  // Vertical line by y
                     } else if (y === 0) {
-                        svgPathCmd = `h${x}`;  // Horizontal line by x
+                        svgPathCmd = `h${String(x)}`;  // Horizontal line by x
                     } else {
-                        svgPathCmd = `${type}${x} ${y}`;  // Diagonal line
+                        svgPathCmd = `${type}${String(x)} ${String(y)}`;  // Diagonal line
                     }
                 }
             } else if (type === "P" || type === "p") {
                 // Plot command: draw 1x1 pixel square
-                svgPathCmd = `${isAbsolute ? "M" : "m"}${x} ${y}h1v1h-1v-1`;
+                svgPathCmd = `${isAbsolute ? "M" : "m"}${String(x)} ${String(y)}h1v1h-1v-1`;
             } else {
-                svgPathCmd = `${type}${x} ${y}`;
+                svgPathCmd = `${type}${String(x)} ${String(y)}`;
             }
 
             vm._graGraphicsPathBuffer += svgPathCmd;
@@ -544,7 +566,7 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
             vm.graFlushGraphicsPath();
             if (vm._graGraphicsBuffer.length) {
                 const backgroundColorStr = vm._graBackgroundColor !== "" ? ` style="background-color:${vm._graBackgroundColor}"` : '';
-                const strokeWidth = vm._cpcStrokeWidthForMode[vm._graCurrMode] + "px";
+                const strokeWidth = `${String(vm._cpcStrokeWidthForMode[vm._graCurrMode])}px`;
                 const result = `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 640 400" shape-rendering="optimizeSpeed" stroke="currentColor" stroke-width="${strokeWidth}"${backgroundColorStr}>\n${vm._graGraphicsBuffer}\n</svg>\n`;
                 vm._graGraphicsBuffer = "";
                 return result;
@@ -568,7 +590,7 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
             const yOffset = 16;
             const colorStyleStr = vm._graCurrGraphicsPen >= 0 ? `; color: ${vm.graGetRgbColorStringForPen(vm._graCurrGraphicsPen)}` : "";
             vm._graLastEmittedY = 399 - vm._graGraphicsY - vm._graOriginY;
-            vm.graAddGraphicsElement(`<text x="${vm._graGraphicsX + vm._graOriginX}" y="${vm._graLastEmittedY + yOffset}" style="white-space: pre${colorStyleStr}">${text}</text>`);
+            vm.graAddGraphicsElement(`<text x="${String(vm._graGraphicsX + vm._graOriginX)}" y="${String(vm._graLastEmittedY + yOffset)}" style="white-space: pre${colorStyleStr}">${text}</text>`);
             vm._graGraphicsX += text.length * 8; // assuming 8px width per character
             vm._graLastEmittedX = vm._graGraphicsX + vm._graOriginX;
         },
@@ -625,15 +647,15 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
             const input = await vm.lineInput(prompt);
             const parts = input.split(',');
             if (parts.length < types.length) { // not enough parts
-                parts.push(...new Array(types.length - parts.length).fill(""));
+                parts.push(...Array<string>(types.length - parts.length).fill(""));
             }
             return parts.map((part, index) => {
                 return types.charAt(index) === 'n' ? Number(part) : part;
             });
         },
 
-        instr: (str: string | undefined, find: string | undefined, len: number) => {
-            return vm.convert2ControlCodes(String(str)).indexOf(vm.convert2ControlCodes(String(find)), len !== undefined ? len - 1 : len) + 1;
+        instr: (str: string | undefined, find: string | undefined, len?: number) => {
+            return vm.convert2ControlCodes(String(str)).indexOf(vm.convert2ControlCodes(String(find)), len === undefined ? undefined : len - 1) + 1;
         },
 
         int: (num: number) => Math.floor(num),
@@ -664,7 +686,13 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
 
         max: (...nums: number[]) => Math.max.apply(null, nums),
 
-        mid$: (str: string | undefined, pos: number, len?: number) => String(str).substr(pos - 1, len),
+        mid$: (str: string | undefined, pos: number, len?: number) => {
+            const value = String(str);
+            const start = pos - 1;
+            const normalizedStart = Math.max(start < 0 ? value.length + start : start, 0);
+            const end = len === undefined ? undefined : normalizedStart + Math.max(len, 0);
+            return value.slice(normalizedStart, end);
+        },
 
         mid$Assign: (s: string | undefined, start: number, newString: string | undefined, len?: number) => {
             s = String(s);
@@ -682,9 +710,13 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
             vm._graOriginY = 0;
             vm.cls();
         },
-        move: (x: number, y: number, pen?: number) => vm.graDrawMovePlot("M", x, y, pen),
+        move: (x: number, y: number, pen?: number) => {
+            vm.graDrawMovePlot("M", x, y, pen);
+        },
 
-        mover: (x: number, y: number, pen?: number) => vm.graDrawMovePlot("m", x, y, pen),
+        mover: (x: number, y: number, pen?: number) => {
+            vm.graDrawMovePlot("m", x, y, pen);
+        },
 
         origin: (x: number, y: number): void => {
             vm._graOriginX = x;
@@ -699,7 +731,7 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
                 if (vm._isTerminal) {
                     const backgroundAdd = 10;
                     const ansicolorCode = vm.getAnsiColorCodeForPen(n) + backgroundAdd;
-                    vm._output += `\x1b[${ansicolorCode}m`;
+                    vm._output += `\x1b[${String(ansicolorCode)}m`;
                     return;
                 }
 
@@ -729,7 +761,7 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
             if (n !== vm._penValue) {
                 vm._penValue = n;
                 if (vm._isTerminal) {
-                    vm._output += `\x1b[${vm.getAnsiColorCodeForPen(n)}m`;
+                    vm._output += `\x1b[${String(vm.getAnsiColorCodeForPen(n))}m`;
                     return;
                 }
 
@@ -757,9 +789,13 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
 
         pi: Math.PI, // a constant!
 
-        plot: (x: number, y: number, pen?: number) => vm.graDrawMovePlot("P", x, y, pen),
+        plot: (x: number, y: number, pen?: number) => {
+            vm.graDrawMovePlot("P", x, y, pen);
+        },
 
-        plotr: (x: number, y: number, pen?: number) => vm.graDrawMovePlot("p", x, y, pen),
+        plotr: (x: number, y: number, pen?: number) => {
+            vm.graDrawMovePlot("p", x, y, pen);
+        },
 
         pos: () => vm._pos + 1,
 
@@ -768,7 +804,7 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
         },
 
         printTag: (...args: (string | number | undefined)[]) => {
-            return vm.graPrintGraphicsText(vm.formatNumberArgs(args).join(""));
+            vm.graPrintGraphicsText(vm.formatNumberArgs(args).join(""));
         },
 
         printTab: (...args: (string | number | undefined)[]) => {
@@ -779,7 +815,7 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
         },
         printTabTag: (...args: (string | number | undefined)[]) => {
             const strArgs = vm.formatNumberArgs(args);
-            return vm.graPrintGraphicsText(strArgs.map(arg => vm.formatCommaOrTab(arg)).join(""));
+            vm.graPrintGraphicsText(strArgs.map(arg => vm.formatCommaOrTab(arg)).join(""));
             // For graphics output the text position does not change, so we can output all at once
         },
         printText: (text: string) => {
@@ -830,16 +866,16 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
         round: (num: number, dec: number) => Math.round(num * Math.pow(10, dec)) / Math.pow(10, dec),
 
         rsxArc: (...args: number[]) => { // 9x number, number?
-            const [x, y, rx, ry, rotx, long, sweep, endx, endy, fill] = args.map((p) => Math.round(p as number));
+            const [x, y, rx, ry, rotx, long, sweep, endx, endy, fill] = args.map((p) => Math.round(p));
             const strokeAndFillStr = vm.graGetStrokeAndFillStr(fill);
-            const svgPathCmd = `M${x} ${399 - y} A${rx} ${ry} ${rotx} ${long} ${sweep} ${endx} ${399 - endy}`;
+            const svgPathCmd = `M${String(x)} ${String(399 - y)} A${String(rx)} ${String(ry)} ${String(rotx)} ${String(long)} ${String(sweep)} ${String(endx)} ${String(399 - endy)}`;
             vm.graAddGraphicsElement(`<path d="${svgPathCmd}"${strokeAndFillStr} />`);
         },
 
         rsxCircle: (...args: number[]) => { // 3x number, number?
-            const [cx, cy, r, fill] = args.map((p) => Math.round(p as number));
+            const [cx, cy, r, fill] = args.map((p) => Math.round(p));
             const strokeAndFillStr = vm.graGetStrokeAndFillStr(fill);
-            vm.graAddGraphicsElement(`<circle cx="${cx}" cy="${399 - cy}" r="${r}"${strokeAndFillStr} />`);
+            vm.graAddGraphicsElement(`<circle cx="${String(cx)}" cy="${String(399 - cy)}" r="${String(r)}"${strokeAndFillStr} />`);
         },
 
         rsxDate: (...args: string[]) => { // string
@@ -854,17 +890,25 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
         },
 
         rsxEllipse: (...args: number[]) => {
-            const [cx, cy, rx, ry, fill] = args.map((p) => Math.round(p as number));
+            const [cx, cy, rx, ry, fill] = args.map((p) => Math.round(p));
             const strokeAndFillStr = vm.graGetStrokeAndFillStr(fill);
-            vm.graAddGraphicsElement(`<ellipse cx="${cx}" cy="${399 - cy}" rx="${rx}" ry="${ry}"${strokeAndFillStr} />`);
+            vm.graAddGraphicsElement(`<ellipse cx="${String(cx)}" cy="${String(399 - cy)}" rx="${String(rx)}" ry="${String(ry)}"${strokeAndFillStr} />`);
         },
 
-        rsxGeolocation: (...args: string[]) => {
+        rsxGeolocation: (...args: (string | number)[]) => {
             const promise = new Promise<string>((resolve) => {
                 vm._waitResolvedFn = resolve;
             }).then((str: string) => {
                 if (str.startsWith("{")) {
-                    const json = JSON.parse(str);
+                    const json: unknown = JSON.parse(str);
+                    if (typeof json !== "object"
+                        || json === null
+                        || !("latitude" in json)
+                        || typeof json.latitude !== "number"
+                        || !("longitude" in json)
+                        || typeof json.longitude !== "number") {
+                        throw new Error("Invalid geolocation response from worker");
+                    }
                     args[0] = json.latitude;
                     args[1] = json.longitude;
                     return args;
@@ -881,19 +925,19 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
 
         rsxPolygon: (...args: number[]) => {
             const fill = args.length % 2 ? args.pop() as number : -1;
-            const points = args.map((p) => Math.round(p as number)).map((p, index) => index % 2 ? 399 - p : p);
+            const points = args.map((p) => Math.round(p)).map((p, index) => index % 2 ? 399 - p : p);
             const strokeAndFillStr = vm.graGetStrokeAndFillStr(fill);
-            vm.graAddGraphicsElement(`<polygon points="${points}"${strokeAndFillStr} />`);
+            vm.graAddGraphicsElement(`<polygon points="${String(points)}"${strokeAndFillStr} />`);
         },
 
         rsxRect: (...args: number[]) => { // 4x number, number?
-            const [x1, y1, x2, y2, fill] = args.map((p) => Math.round(p as number));
+            const [x1, y1, x2, y2, fill] = args.map((p) => Math.round(p));
             const x = Math.min(x1, x2);
             const y = Math.max(y1, y2);
             const width = Math.abs(x2 - x1);
             const height = Math.abs(y2 - y1);
             const strokeAndFillStr = vm.graGetStrokeAndFillStr(fill);
-            vm.graAddGraphicsElement(`<rect x="${x}" y="${399 - y}" width="${width}" height="${height}"${strokeAndFillStr} />`);
+            vm.graAddGraphicsElement(`<rect x="${String(x)}" y="${String(399 - y)}" width="${String(width)}" height="${String(height)}"${strokeAndFillStr} />`);
         },
 
         rsxSay: (...args: string[]) => {
@@ -925,9 +969,11 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
 
         sqr: (num: number) => Math.sqrt(num),
 
-        stop: () => vm.flush(),
+        stop: () => {
+            vm.flush();
+        },
 
-        str$: (num: number) => num >= 0 ? ` ${num}` : String(num),
+        str$: (num: number) => num >= 0 ? ` ${String(num)}` : String(num),
 
         string$Num: (len: number, num: number) => String.fromCharCode(num).repeat(len),
 
@@ -982,12 +1028,12 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
         vpos: () => vm._vpos + 1,
 
         write: (...args: (string | number | undefined)[]) => {
-            const text = args.map((arg) => (typeof arg === "string") ? `"${arg}"` : `${arg}`).join(",") + "\n";
+            const text = args.map((arg) => (typeof arg === "string") ? `"${arg}"` : String(arg)).join(",") + "\n";
             vm.printText(text);
         },
         writeTag: (...args: (string | number | undefined)[]) => {
-            const text = args.map((arg) => (typeof arg === "string") ? `"${arg}"` : `${arg}`).join(",") + "\n";
-            return vm.graPrintGraphicsText(text);
+            const text = args.map((arg) => (typeof arg === "string") ? `"${arg}"` : String(arg)).join(",") + "\n";
+            vm.graPrintGraphicsText(text);
         },
         xpos: () => vm._graGraphicsX,
 
@@ -1016,7 +1062,9 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
         if (!isNodeParentPort) { // not for node.js
             parentPort.addEventListener("error", errorEventHandler, { once: true } as EventListenerOptions);
         }
-        const fnScript = new Function("_o", `"use strict"; return (async () => { ${code} })();`); // compile
+        // Intentionally compile generated BASIC into an async function bound to the VM API.
+        // eslint-disable-next-line @typescript-eslint/no-implied-eval
+        const fnScript = new Function("_o", `"use strict"; return (async () => { ${code} })();`) as (runtimeVm: typeof vm) => Promise<string | undefined>;
         if (!isNodeParentPort) {
             parentPort.removeEventListener("error", errorEventHandler);
         }
@@ -1024,7 +1072,7 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
         const truncateOutput = (property: "_output" | "_graGraphicsPathBuffer" | "_graGraphicsBuffer") => {
             const maxLength = 16777216; // 2^24 (16 MB)
             if (vm[property].length > maxLength) { // more that 16 MB? (e.g. for string > 536870868: RangeError: Invalid string length)
-                console.error(`Long output truncated from ${vm[property].length} to ${maxLength} characters (${property}).`);
+                console.error(`Long output truncated from ${String(vm[property].length)} to ${String(maxLength)} characters (${property}).`);
                 vm[property] = vm[property].substring(0, maxLength);
             }
         }
@@ -1083,7 +1131,7 @@ export const workerFn = (parentPort: NodeWorkerThreadsType["parentPort"] | Brows
 
 if (typeof require !== "undefined") { // node.js worker environment
     (function callWithParentPort() {
-        const { parentPort } = require('worker_threads') as NodeWorkerThreadsType;
+        const { parentPort } = require('worker_threads');
         if (parentPort) { // is null in test environment
             workerFn(parentPort);
         }

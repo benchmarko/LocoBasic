@@ -1,8 +1,12 @@
+import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import { ScriptCreator } from "../src/ScriptCreator";
 import type { NodeWorkerFnType } from "../src/Interfaces";
+import { workerFn as createVm } from "../src/vm/VmWorker";
 
-const createVmFunction = <T>(content: string, param = "vm") => new Function(param, content) as unknown as (() => T);
+// These source-built functions exercise dependency discovery from serialized functions.
+// eslint-disable-next-line @typescript-eslint/no-implied-eval
+const createVmFunction = (content: string, param = "vm") => new Function(param, content) as unknown as (() => unknown);
 
 // Partial VM doubles: only the members a test needs, plus the hooks ScriptCreator always requires.
 const createWorkerFn = (members: Record<string, unknown>) => ({
@@ -18,8 +22,8 @@ describe("ScriptCreator", () => {
     it("createStandaloneScript includes transitive deps and required hooks", () => {
         const scriptCreator = new ScriptCreator(0);
         const workerFn = createWorkerFn({
-            helper: createVmFunction<unknown>("return vm.flush();"),
-            used: createVmFunction<unknown>("return vm.helper();"),
+            helper: createVmFunction("return vm.flush();"),
+            used: createVmFunction("return vm.helper();"),
             unused: () => "drop me"
         });
 
@@ -55,7 +59,7 @@ describe("ScriptCreator", () => {
         const workerFn = createWorkerFn({
             count: 3,
             text: "abc",
-            run: createVmFunction<number>("return vm.count;")
+            run: createVmFunction("return vm.count;")
         });
 
         const script = scriptCreator.createStandaloneScript(workerFn, "return 1;", ["run"]);
@@ -65,12 +69,26 @@ describe("ScriptCreator", () => {
         expect(script).not.toContain('text: "abc"');
     });
 
+    it("runs a pruned standalone script with the geolocation dependency", async () => {
+        const scriptCreator = new ScriptCreator(0);
+        const workerFn: NodeWorkerFnType["workerFn"] = (parentPort) => createVm(parentPort);
+        const script = scriptCreator.createStandaloneScript(
+            { workerFn },
+            'return _o.rsxGeolocation("");',
+            ["rsxGeolocation"]
+        );
+
+        expect(script).toContain("rsxGeolocation:");
+        expect(script).not.toContain("abs:");
+        await runInNewContext(script, { console });
+    });
+
     it("createStandaloneScript excludes cls private underscore dependencies", () => {
         const scriptCreator = new ScriptCreator(0);
         const workerFn = createWorkerFn({
             _hidden: 1,
             helper: () => "ok",
-            cls: createVmFunction<string>("vm._hidden; return vm.helper();")
+            cls: createVmFunction("vm._hidden; return vm.helper();")
         });
 
         const script = scriptCreator.createStandaloneScript(workerFn, "return 0;", ["cls"]);
@@ -86,7 +104,7 @@ describe("ScriptCreator", () => {
         const scriptCreator = new ScriptCreator(0);
         const workerFn = createWorkerFn({
             helper: () => 1,
-            start: createVmFunction<number>("return _o.helper();", "_o"),
+            start: createVmFunction("return _o.helper();", "_o"),
             other: () => 2
         });
 

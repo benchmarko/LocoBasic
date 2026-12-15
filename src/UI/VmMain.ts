@@ -7,7 +7,9 @@ export class VmMain {
     private worker?: Worker;
 
     constructor(callbacks: VmMessageHandlerCallbacks, createWebWorker: () => Promise<Worker>) {
-        this.messageHandler = new VmMessageHandler(callbacks, (message: MessageToWorker) => this.postMessage(message));
+        this.messageHandler = new VmMessageHandler(callbacks, (message: MessageToWorker) => {
+            this.postMessage(message);
+        });
         this.createWebWorker = createWebWorker;
 
         window.addEventListener('beforeunload', this.handleBeforeUnload, { once: true });
@@ -19,7 +21,9 @@ export class VmMain {
 
     private workerOnMessageHandler = (event: MessageEvent): void => {
         const data = event.data as MessageFromWorker;
-        this.messageHandler.handleMessage(data);
+        void this.messageHandler.handleMessage(data).catch((error: unknown) => {
+            console.error("VmMain: Failed to handle worker message", error);
+        });
     };
 
     private handleBeforeUnload = () => { // bound this
@@ -92,7 +96,9 @@ export class VmMain {
                     resolve("timeout");
                 }, timeout);
             });
-            finishedPromise.then(() => clearTimeout(timeoutId));
+            void finishedPromise.then(() => {
+                clearTimeout(timeoutId);
+            });
             return Promise.race([finishedPromise, timeoutPromise]);
         }
         return Promise.resolve("Not running");

@@ -1,19 +1,49 @@
 import type { ActionDict, Node } from "ohm-js";
-import type { DefinedLabelEntryType, ISemantics, UsedLabelEntryType } from "./Interfaces";
+import type { DefinedLabelEntryType, ISemantics, UsedLabelsType } from "./Interfaces";
 import { SemanticsHelper, VariableScopesType } from "./SemanticsHelper";
 import { CommaOpChar, TabOpChar, knownRsx } from "./Constants";
 
+function evalResult(node: Node): unknown {
+	const evaluate = node.eval as (this: Node) => unknown;
+	return evaluate.call(node);
+}
+
+function evalString(node: Node): string {
+	const result = evalResult(node);
+	if (typeof result !== "string") {
+		throw new TypeError("Expected semantic evaluation to return a string");
+	}
+	return result;
+}
+
+function evalOptionalString(node?: Node): string | undefined {
+	if (!node) {
+		return undefined;
+	}
+	const result = evalResult(node);
+	if (result === undefined || typeof result === "string") {
+		return result;
+	}
+	throw new TypeError("Expected semantic evaluation to return a string or undefined");
+}
+
+function isLexicalNode(node: Node): boolean {
+	// Ohm provides this runtime predicate, but omits it from the Node declaration.
+	const lexicalNode = node as Node & { isLexical: () => boolean };
+	return lexicalNode.isLexical();
+}
+
 function evalChildren(children: Node[]): string[] {
-	return children.map(child => child.eval());
+	return children.map(evalString);
 }
 
 function evalOptionalArg(arg: Node): string {
-	const argEval = arg.child(0)?.eval();
+	const argEval = evalOptionalString(arg.child(0));
 	return argEval !== undefined ? `, ${argEval}` : "";
 }
 
 function createComparisonExpression(a: Node, op: string, b: Node): string {
-	return `-(${a.eval()} ${op} ${b.eval()})`;
+	return `-(${evalString(a)} ${op} ${evalString(b)})`;
 }
 
 function expandLetterRanges(lettersAndRanges: string[]) {
@@ -34,27 +64,27 @@ function getSemanticsActions(semanticsHelper: SemanticsHelper) {
 	const drawMovePlot = (lit: Node, x: Node, _comma1: Node, y: Node, _comma2: Node, pen: Node, _comma3: Node, mode: Node) => {
 		const command = lit.sourceString.toLowerCase() as "draw" | "drawr" | "move" | "mover" | "plot" | "plotr";
 		semanticsHelper.addInstr(command);
-		const modeStr = mode.child(0) ? notSupported(mode.child(0)) : "";
-		return `${command}(${x.eval()}, ${y.eval()}${evalOptionalArg(pen)}${modeStr})`;
+		const modeStr = mode.numChildren > 0 ? notSupported(mode.child(0)) : "";
+		return `${command}(${evalString(x)}, ${evalString(y)}${evalOptionalArg(pen)}${modeStr})`;
 	};
 
-	const cosSinTan = (lit: Node, _open: Node, num: Node, _close: Node) => { // eslint-disable-line @typescript-eslint/no-unused-vars
+	const cosSinTan = (lit: Node, _open: Node, num: Node, _close: Node) => {
 		const func = lit.sourceString.toLowerCase() as "cos" | "sin" | "tan";
 		semanticsHelper.addInstr(func);
 
 		if (!semanticsHelper.getDeg()) {
-			return `${func}(${num.eval()})`;
+			return `${func}(${evalString(num)})`;
 		}
 		semanticsHelper.addInstr("toRad");
-		return `${func}(toRad(${num.eval()}))`;
+		return `${func}(toRad(${evalString(num)}))`;
 	};
 
 	const loopBlock = (startNode: Node, content: Node, separator: Node, endNode: Node) => {
-		const startStr = startNode.eval();
+		const startStr = evalString(startNode);
 		const contentStr = evalChildren(content.children).join(';');
-		const endStr = endNode.eval();
+		const endStr = evalString(endNode);
 
-		let separatorStr = separator.eval();
+		let separatorStr = evalString(separator);
 		if (contentStr && !contentStr.endsWith("}")) {
 			separatorStr = ";" + separatorStr;
 		}
@@ -72,10 +102,10 @@ function getSemanticsActions(semanticsHelper: SemanticsHelper) {
 	const evalAnyFn = (arg: Node): string => {
 		if (arg.isIteration()) {
 			return arg.children.map(evalAnyFn).join(",");
-		} else if (arg.isLexical() || arg.isTerminal()) {
+		} else if (isLexicalNode(arg) || arg.isTerminal()) {
 			return arg.sourceString;
 		}
-		const argStr = arg.eval() as string;
+		const argStr = evalString(arg);
 		return uncommentNotSupported(argStr);
 	};
 
@@ -90,7 +120,7 @@ function getSemanticsActions(semanticsHelper: SemanticsHelper) {
 		if (!isRsx) {
 			for (const arg of args) { // extend over following keyword words, e.g. WINDOW SWAP, ON ERROR GOTO
 				const node = arg.isOptional() && arg.numChildren === 1 ? arg.child(0) : arg;
-				if (!node.isLexical() || node.ctorName !== node.sourceString.toLowerCase()) {
+				if (!isLexicalNode(node) || node.ctorName !== node.sourceString.toLowerCase()) {
 					break;
 				}
 				interval = interval.coverageWith(node.source);
@@ -133,7 +163,7 @@ function getSemanticsActions(semanticsHelper: SemanticsHelper) {
 				// determine which variables are local to this function only
 				const funcVars: string[] = [];
 				for (const varName of variableList) {
-					const usage = variableScopes[varName];
+					const usage = variableScopes[varName] ?? {};
 					const nonRoutineScopes = Object.keys(usage).filter(scope => !semanticsHelper.isRoutineScope(scope));
 					if (usage[subroutineStart.label] && nonRoutineScopes.length === 1) {
 						funcVars.push(varName);
@@ -225,7 +255,7 @@ function getSemanticsActions(semanticsHelper: SemanticsHelper) {
 		const initialIndent = semanticsHelper.getIndentStr();
 		semanticsHelper.addIndent(2);
 		const increasedIndent = semanticsHelper.getIndentStr();
-		const condition = condExp.eval();
+		const condition = evalString(condExp);
 		const thenBody = evalChildren(thenContent.children).join("");
 
 		let result = `if (${condition}) {\n${increasedIndent}${thenBody}`;
@@ -245,7 +275,7 @@ function getSemanticsActions(semanticsHelper: SemanticsHelper) {
 
 			// Create global variable declarations (excluding function-local ones)
 			const globalVars = variableList.filter(varName => {
-				const usage = variableScopes[varName];
+				const usage = variableScopes[varName] ?? {};
 				const nonRoutineScopes = Object.keys(usage).filter(scope => !semanticsHelper.isRoutineScope(scope));
 				return usage[""] || nonRoutineScopes.length > 1;
 			});
@@ -304,7 +334,7 @@ ${dataList.join(",\n")}
 			// Assemble code lines
 			const codeLines = [
 				'"use strict";',
-				libraryFunctions ? `const {${libraryFunctions.join(", ")}} = _o;` : '',
+				libraryFunctions.length ? `const {${libraryFunctions.join(", ")}} = _o;` : '',
 				dataList.length ? '_defineData();' : '',
 				variableDeclarations,
 				...lineList.filter(line => line.trimEnd() !== ''),
@@ -326,7 +356,7 @@ ${dataList.join(",\n")}
 			return [start, minus, end].map((node) => evalAnyFn(node)).join("");
 		},
 
-		Line(label: Node, stmts: Node, colons2: Node, comment: Node, _eol: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Line(label: Node, stmts: Node, colons2: Node, comment: Node, _eol: Node) {
 			const labelString = label.sourceString;
 
 			const currentLineIndex = semanticsHelper.incrementLineIndex() - 1;
@@ -342,7 +372,7 @@ ${dataList.join(",\n")}
 				}
 			}
 
-			const lineStr = stmts.eval();
+			const lineStr = evalString(stmts);
 
 			if (colons2.children.length) { // are there trailing colons?
 				notSupported(colons2);
@@ -371,28 +401,28 @@ ${dataList.join(",\n")}
 				notSupported(colons1);
 			}
 			// separate statements, use ";", if the last stmt does not end with "{"
-			if (colons2.child(0)?.children.length > 1) { // are there additional colons between statements?
+			if (colons2.numChildren > 0 && colons2.child(0).children.length > 1) { // are there additional colons between statements?
 				notSupported(colons2.child(0)); // ok, let's mark all
 			}
-			const statements = [stmt.eval(), ...evalChildren(stmts.children)];
+			const statements = [evalString(stmt), ...evalChildren(stmts.children)];
 
 			return statements.reduce((acc, current) => acc.endsWith("{") ? `${acc} ${current}` : `${acc}; ${current}`);
 		},
 
 		ArrayAssign(ident: Node, _op: Node, e: Node): string {
-			return `${ident.eval()} = ${e.eval()}`;
+			return `${evalString(ident)} = ${evalString(e)}`;
 		},
 
 		Assign(ident: Node, _op: Node, e: Node): string {
-			const variableName = ident.eval();
+			const variableName = evalString(ident);
 			const resolvedVariableName = semanticsHelper.getVariable(variableName);
-			const value = e.eval();
+			const value = evalString(e);
 			return `${resolvedVariableName} = ${value}`;
 		},
 
 		LoopBlockContent(separator: Node, stmts: Node) {
-			const separatorStr = separator?.child(0)?.eval() || "";
-			const lineStr = stmts.eval();
+			const separatorStr = evalOptionalString(separator.child(0)) || "";
+			const lineStr = evalString(stmts);
 
 			return `${separatorStr}${lineStr}`;
 		},
@@ -404,16 +434,16 @@ ${dataList.join(",\n")}
 			return "";
 		},
 
-		LoopBlockSeparator_newline(comment: Node, eol: Node, _label: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		LoopBlockSeparator_newline(comment: Node, eol: Node, _label: Node) {
 			// labels in blocks are ignored
 			const commentStr = comment.sourceString ? ` //${comment.sourceString.substring(1)}` : "";
 			const eolStr = eol.sourceString + semanticsHelper.getIndentStr();
 			return `${commentStr}${eolStr}`;
 		},
 
-		Abs(_absLit: Node, _open: Node, e: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Abs(_absLit: Node, _open: Node, e: Node, _close: Node) {
 			semanticsHelper.addInstr("abs");
-			return `abs(${e.eval()})`; // or inline:`Math.abs(${e.eval()})`
+			return `abs(${evalString(e)})`; // or inline:`Math.abs(${e.eval()})`
 		},
 
 		AddressOf(op: Node, ident: Node) {
@@ -422,35 +452,35 @@ ${dataList.join(",\n")}
 
 		After(_afterLit: Node, e1: Node, _comma1: Node, e2: Node, _gosubLit: Node, label: Node) {
 			semanticsHelper.addInstr("after");
-			const timeout = e1.eval();
-			const timer = e2.child(0)?.eval() || 0;
+			const timeout = evalString(e1);
+			const timer = evalOptionalString(e2.child(0)) || 0;
 			const labelString = label.sourceString;
 			semanticsHelper.addUsedLabel(labelString, "gosub");
-			return `after(${timeout}, ${timer}, _${labelString})`;
+			return `after(${timeout}, ${String(timer)}, _${labelString})`;
 		},
 
-		Asc(_ascLit: Node, _open: Node, str: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Asc(_ascLit: Node, _open: Node, str: Node, _close: Node) {
 			semanticsHelper.addInstr("asc");
-			return `asc(${str.eval()})`;
+			return `asc(${evalString(str)})`;
 		},
 
-		Atn(_atnLit: Node, _open: Node, num: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Atn(_atnLit: Node, _open: Node, num: Node, _close: Node) {
 			semanticsHelper.addInstr("atn");
 
 			if (!semanticsHelper.getDeg()) {
-				return `atn(${num.eval()})`;
+				return `atn(${evalString(num)})`;
 			}
 			semanticsHelper.addInstr("toDeg");
-			return `toDeg(atn(${num.eval()}))`;
+			return `toDeg(atn(${evalString(num)}))`;
 		},
 
 		Auto(lit: Node, label: Node, comma: Node, step: Node) {
 			return notSupported(lit, label, comma, step);
 		},
 
-		BinS(_binLit: Node, _open: Node, num: Node, _comma: Node, pad: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		BinS(_binLit: Node, _open: Node, num: Node, _comma: Node, pad: Node, _close: Node) {
 			semanticsHelper.addInstr("bin$");
-			return `bin$(${num.eval()}${evalOptionalArg(pad)})`;
+			return `bin$(${evalString(num)}${evalOptionalArg(pad)})`;
 		},
 
 		Border(lit: Node, num: Node, comma: Node, num2: Node) {
@@ -459,12 +489,12 @@ ${dataList.join(",\n")}
 
 		Call_routine(_callLit: Node, name: Node, args: Node) {
 			semanticsHelper.reportSyntaxExtension("CALL procedure", _callLit.source.getLineAndColumnMessage());
-			const argumentString = args.child(0)?.eval() || "()";
-			return `await sub_${name.eval().toLowerCase()}${argumentString}`;
+			const argumentString = evalOptionalString(args.child(0)) || "()";
+			return `await sub_${evalString(name).toLowerCase()}${argumentString}`;
 		},
 
 		Call_machine(lit: Node, args: Node) {
-			const num = Number(args.asIteration().child(0).eval()); // only works for constants
+			const num = Number(evalString(args.asIteration().child(0))); // only works for constants
 			let result = "";
 			switch (num) {
 				case 0xbb06: // fall through...
@@ -488,19 +518,19 @@ ${dataList.join(",\n")}
 			return notSupported(lit, merge, file, comma, num, comma2, del);
 		},
 
-		ChrS(_chrLit: Node, _open: Node, e: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		ChrS(_chrLit: Node, _open: Node, e: Node, _close: Node) {
 			semanticsHelper.addInstr("chr$");
-			return `chr$(${e.eval()})`;
+			return `chr$(${evalString(e)})`;
 		},
 
-		Cint(_cintLit: Node, _open: Node, e: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Cint(_cintLit: Node, _open: Node, e: Node, _close: Node) {
 			semanticsHelper.addInstr("cint");
-			return `cint(${e.eval()})`;
+			return `cint(${evalString(e)})`;
 		},
 
 		Clear_clear: notSupported,
 
-		Clear_input(_lit: Node, _inputLit: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Clear_input(_lit: Node, _inputLit: Node) {
 			semanticsHelper.addInstr("clearInput");
 			return "clearInput()";
 		},
@@ -515,7 +545,7 @@ ${dataList.join(",\n")}
 
 		Cls(_clsLit: Node, stream: Node) {
 			semanticsHelper.addInstr("cls");
-			const streamStr = stream.child(0)?.eval() || "";
+			const streamStr = evalOptionalString(stream.child(0)) || "";
 			return `cls(${streamStr})`;
 		},
 
@@ -531,9 +561,9 @@ ${dataList.join(",\n")}
 
 		Cos: cosSinTan,
 
-		Creal(_lit: Node, _open: Node, num: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Creal(_lit: Node, _open: Node, num: Node, _close: Node) {
 			semanticsHelper.addInstr("creal");
-			return `creal(${num.eval()})`;
+			return `creal(${evalString(num)})`;
 		},
 
 		Cursor(lit: Node, num: Node, comma: Node, num2: Node) {
@@ -559,40 +589,40 @@ ${dataList.join(",\n")}
 			return "";
 		},
 
-		DecS(_decLit: Node, _open: Node, num: Node, _comma: Node, format: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		DecS(_decLit: Node, _open: Node, num: Node, _comma: Node, format: Node, _close: Node) {
 			semanticsHelper.addInstr("dec$");
-			return `dec$(${num.eval()}, ${format.eval()})`;
+			return `dec$(${evalString(num)}, ${evalString(format)})`;
 		},
 
 		Def(_defLit: Node, _fnLit: Node, assign: Node) {
-			return `${assign.eval()}`;
+			return evalString(assign);
 		},
 
-		DefArgs(_open: Node, arrayIdents: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		DefArgs(_open: Node, arrayIdents: Node, _close: Node) {
 			const argList = evalChildren(arrayIdents.asIteration().children);
 			return `(${argList.join(", ")})`;
 		},
 
 		DefAssign(ident: Node, args: Node, _equal: Node, e: Node) {
 			semanticsHelper.setDefContextStatus("start"); // do not create global variables in this context
-			const name = ident.eval();
+			const name = evalString(ident);
 			semanticsHelper.setDefContextStatus("collect");
 			const argStr = evalChildren(args.children).join(", ") || "()";
 			semanticsHelper.setDefContextStatus("use");
-			const defBody = e.eval();
+			const defBody = evalString(e);
 			semanticsHelper.setDefContextStatus("");
 
 			const fnIdent = semanticsHelper.getVariable(`fn${name}`);
 			return `${fnIdent} = ${argStr} => ${defBody}`;
 		},
 
-		FunctionBlock(_functionLit: Node, name: Node, args: Node, _eol: Node, body: Node, _functionEnd: Node, _terminator: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
-			const functionName = name.eval().toLowerCase();
+		FunctionBlock(_functionLit: Node, name: Node, args: Node, _eol: Node, body: Node, _functionEnd: Node, _terminator: Node) {
+			const functionName = evalString(name).toLowerCase();
 			semanticsHelper.registerRoutineFunction(functionName);
 			semanticsHelper.beginRoutine(functionName, "function");
-			const argumentString = args.child(0)?.eval() || "()";
+			const argumentString = evalOptionalString(args.child(0)) || "()";
 			semanticsHelper.addIndent(2);
-			const bodyString = body.eval() as string;
+			const bodyString = evalString(body);
 			semanticsHelper.addIndent(-2);
 			const localVariables = semanticsHelper.getRoutineLocalVariables(functionName);
 			const localDeclarations = localVariables.map(variableName => {
@@ -609,14 +639,14 @@ ${dataList.join(",\n")}
 			return evalChildren(lines.children).join("\n");
 		},
 
-		SubBlock(_subLit: Node, name: Node, args: Node, _eol: Node, body: Node, _subEnd: Node, _terminator: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
-			const procedureName = `sub_${name.eval().toLowerCase()}`;
-			semanticsHelper.beginRoutine(name.eval().toLowerCase(), "sub");
-			const argumentString = args.child(0)?.eval() || "()";
+		SubBlock(_subLit: Node, name: Node, args: Node, _eol: Node, body: Node, _subEnd: Node, _terminator: Node) {
+			const procedureName = `sub_${evalString(name).toLowerCase()}`;
+			semanticsHelper.beginRoutine(evalString(name).toLowerCase(), "sub");
+			const argumentString = evalOptionalString(args.child(0)) || "()";
 			semanticsHelper.addIndent(2);
-			const bodyString = body.eval() as string;
+			const bodyString = evalString(body);
 			semanticsHelper.addIndent(-2);
-			const localVariables = semanticsHelper.getRoutineLocalVariables(name.eval().toLowerCase());
+			const localVariables = semanticsHelper.getRoutineLocalVariables(evalString(name).toLowerCase());
 			const localDeclarations = localVariables.map(variableName => {
 				const entry = semanticsHelper.getVariableEntry(variableName);
 				return entry?.type === "A" ? `${variableName} = []` : variableName.endsWith("$") ? `${variableName} = ""` : `${variableName} = 0`;
@@ -631,8 +661,8 @@ ${dataList.join(",\n")}
 			return evalChildren(lines.children).join("\n");
 		},
 
-		RoutineParams(_open: Node, params: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
-			const argumentNames = params.asIteration().children.map(param => param.eval());
+		RoutineParams(_open: Node, params: Node, _close: Node) {
+			const argumentNames = params.asIteration().children.map(param => evalString(param));
 			for (const name of argumentNames) {
 				semanticsHelper.addRoutineParameter(name);
 			}
@@ -642,13 +672,13 @@ ${dataList.join(",\n")}
 		Shared(_sharedLit: Node, names: Node) {
 			semanticsHelper.reportSyntaxExtension("SHARED declaration", _sharedLit.source.getLineAndColumnMessage());
 			for (const name of names.asIteration().children) {
-				name.eval();
+				evalString(name);
 			}
 			return "";
 		},
 
 		SharedVariable(name: Node, array: Node) {
-			semanticsHelper.addSharedVariable(name.eval(), array.children.length ? "A" : "");
+			semanticsHelper.addSharedVariable(evalString(name), array.children.length ? "A" : "");
 			return "";
 		},
 
@@ -667,7 +697,7 @@ ${dataList.join(",\n")}
 			return notSupported(lit, letterRange.asIteration());
 		},
 
-		Deg(_degLit: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Deg(_degLit: Node) {
 			semanticsHelper.setDeg(true);
 			return `/* deg */`; // we assume to check it at compile time
 		},
@@ -697,7 +727,7 @@ ${dataList.join(",\n")}
 
 		Ei: notSupported,
 
-		End(_endLit: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		End(_endLit: Node) {
 			semanticsHelper.addInstr("end");
 			return `return end()`;
 		},
@@ -735,57 +765,57 @@ ${dataList.join(",\n")}
 		},
 
 		Error(_errorLit: Node, e: Node) {
-			return `throw new Error(${e.eval()})`;
+			return `throw new Error(${evalString(e)})`;
 		},
 
 		Every(_everyLit: Node, e1: Node, _comma1: Node, e2: Node, _gosubLit: Node, label: Node) {
 			semanticsHelper.addInstr("every");
-			const timeout = e1.eval();
-			const timer = e2.child(0)?.eval() || 0;
+			const timeout = evalString(e1);
+			const timer = evalOptionalString(e2.child(0)) || 0;
 			const labelString = label.sourceString;
 			semanticsHelper.addUsedLabel(labelString, "gosub");
-			return `every(${timeout}, ${timer}, _${labelString})`;
+			return `every(${timeout}, ${String(timer)}, _${labelString})`;
 		},
 
-		Exp(_expLit: Node, _open: Node, num: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Exp(_expLit: Node, _open: Node, num: Node, _close: Node) {
 			semanticsHelper.addInstr("exp");
-			return `exp(${num.eval()})`;
+			return `exp(${evalString(num)})`;
 		},
 
 		Fill(lit: Node, num: Node) {
 			return notSupported(lit, num);
 		},
 
-		Fix(_fixLit: Node, _open: Node, num: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Fix(_fixLit: Node, _open: Node, num: Node, _close: Node) {
 			semanticsHelper.addInstr("fix");
-			return `fix(${num.eval()})`;
+			return `fix(${evalString(num)})`;
 		},
 
 		Fre(lit: Node, open: Node, e: Node, close: Node) {
 			return notSupported(lit, open, e, close) + "0";
 		},
 
-		AnyFnArgs(_open: Node, args: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		AnyFnArgs(_open: Node, args: Node, _close: Node) {
 			const argumentList = evalChildren(args.asIteration().children);
 			return `(${argumentList.join(", ")})`;
 		},
 
 
 		FnIdent(fnIdent: Node, args: Node) {
-			const argumentString = args.child(0)?.eval() || "()";
-			return `${fnIdent.eval()}${argumentString}`;
+			const argumentString = evalOptionalString(args.child(0)) || "()";
+			return `${evalString(fnIdent)}${argumentString}`;
 		},
 
 		StrFnIdent(fnIdent: Node, args: Node) {
-			const argStr = args.child(0)?.eval() || "()";
-			return `${fnIdent.eval()}${argStr}`;
+			const argStr = evalOptionalString(args.child(0)) || "()";
+			return `${evalString(fnIdent)}${argStr}`;
 		},
 
 		For(_forLit: Node, variable: Node, _eqSign: Node, start: Node, _dirLit: Node, end: Node, _stepLit: Node, step: Node) {
-			const variableExpression = variable.eval();
-			const startExpression = start.eval();
-			const endExpression = end.eval();
-			const stepExpression = step.child(0)?.eval() || "1";
+			const variableExpression = evalString(variable);
+			const startExpression = evalString(start);
+			const endExpression = evalString(end);
+			const stepExpression = evalOptionalString(step.child(0)) || "1";
 
 			const stepAsNumber = Number(stepExpression);
 
@@ -806,7 +836,7 @@ ${dataList.join(",\n")}
 
 		ForNextBlock: loopBlock,
 
-		Frame(_frameLit: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Frame(_frameLit: Node) {
 			semanticsHelper.addInstr("frame");
 			return `await frame()`;
 		},
@@ -831,13 +861,13 @@ ${dataList.join(",\n")}
 
 		GraphicsPen(_graphicsLit: Node, _penLit: Node, num: Node, _comma: Node, mode: Node) {
 			semanticsHelper.addInstr("graphicsPen");
-			const modeStr = mode.child(0) ? notSupported(mode.child(0)) : "";
-			return `graphicsPen(${num.eval()}${modeStr})`;
+			const modeStr = mode.numChildren > 0 ? notSupported(mode.child(0)) : "";
+			return `graphicsPen(${evalString(num)}${modeStr})`;
 		},
 
-		HexS(_hexLit: Node, _open: Node, num: Node, _comma: Node, pad: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		HexS(_hexLit: Node, _open: Node, num: Node, _comma: Node, pad: Node, _close: Node) {
 			semanticsHelper.addInstr("hex$");
-			return `hex$(${num.eval()}${evalOptionalArg(pad)})`;
+			return `hex$(${evalString(num)}${evalOptionalArg(pad)})`;
 		},
 
 		Himem(lit: Node) {
@@ -852,12 +882,12 @@ ${dataList.join(",\n")}
 		},
 
 		IfThen_then(_thenLit: Node, thenStat: Node) {
-			const thenStatement = thenStat.eval();
+			const thenStatement = evalString(thenStat);
 			return thenStatement;
 		},
 
 		IfBlockContent(separator: Node, statements: Node) {
-			return `${separator.child(0)?.eval() || ""}${statements.eval()}`;
+			return `${evalOptionalString(separator.child(0)) || ""}${evalString(statements)}`;
 		},
 
 		IfElseBlock(_separator: Node, _elseLit: Node, elseContent: Node) {
@@ -865,15 +895,15 @@ ${dataList.join(",\n")}
 		},
 
 		IfBlock(block: Node) {
-			return block.eval();
+			return evalString(block);
 		},
 
-		IfBlock_noElse(_ifLit: Node, condExp: Node, _thenLit: Node, thenContent: Node, _ifEnd: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		IfBlock_noElse(_ifLit: Node, condExp: Node, _thenLit: Node, thenContent: Node, _ifEnd: Node) {
 			return formatIfBlock(_ifLit, condExp, thenContent);
 		},
 
-		IfBlock_else(_ifLit: Node, condExp: Node, _thenLit: Node, thenContent: Node, elseBlock: Node, _ifEnd: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
-			return formatIfBlock(_ifLit, condExp, thenContent, elseBlock.eval() as string);
+		IfBlock_else(_ifLit: Node, condExp: Node, _thenLit: Node, thenContent: Node, elseBlock: Node, _ifEnd: Node) {
+			return formatIfBlock(_ifLit, condExp, thenContent, evalString(elseBlock));
 		},
 
 		If_singleLine(_iflit: Node, condExp: Node, thenStat: Node, colons: Node, elseLit: Node, elseStat: Node) {
@@ -881,10 +911,10 @@ ${dataList.join(",\n")}
 			semanticsHelper.addIndent(2);
 			const increasedIndent = semanticsHelper.getIndentStr();
 
-			const condition = condExp.eval();
-			const thenStatement = addSemicolon(thenStat.eval());
+			const condition = evalString(condExp);
+			const thenStatement = addSemicolon(evalString(thenStat));
 
-			if (colons.child(0)?.children.length) { // are there colons before else?
+			if (colons.numChildren > 0 && colons.child(0).children.length > 0) { // are there colons before else?
 				notSupported(colons.child(0));
 			}
 
@@ -899,20 +929,20 @@ ${dataList.join(",\n")}
 		},
 
 		If_multiLine(block: Node) {
-			return block.eval();
+			return evalString(block);
 		},
 
 		Ink(_inkLit: Node, num: Node, _comma: Node, col: Node, _comma2: Node, col2: Node) {
 			semanticsHelper.addInstr("ink");
-			const col2Str = col2.child(0) ? notSupported(col2.child(0)) : "";
-			return `ink(${num.eval()}, ${col.eval()}${col2Str})`;
+			const col2Str = col2.numChildren > 0 ? notSupported(col2.child(0)) : "";
+			return `ink(${evalString(num)}, ${evalString(col)}${col2Str})`;
 		},
 
 		Inkey(lit: Node, open: Node, num: Node, close: Node) {
 			return notSupported(lit, open, num, close) + "0";
 		},
 
-		InkeyS(_inkeySLit: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		InkeyS(_inkeySLit: Node) {
 			semanticsHelper.addInstr("inkey$");
 			return `await inkey$()`;
 		},
@@ -923,7 +953,7 @@ ${dataList.join(",\n")}
 
 		Input(_inputLit: Node, stream: Node, _comma: Node, _semi: Node, message: Node, _commaSemi: Node, ids: Node) {
 			semanticsHelper.addInstr("input");
-			const streamStr = stream.child(0)?.eval() || "";
+			const streamStr = evalOptionalString(stream.child(0)) || "";
 
 			const messageString = message.sourceString.replace(/\s*[;,]$/, "") || '""';
 			const identifiers = evalChildren(ids.asIteration().children);
@@ -933,19 +963,19 @@ ${dataList.join(",\n")}
 			return `${identifierStr} = (await input(${streamStr}${messageString}, "${typesStr}"))`;
 		},
 
-		Instr_noLen(_instrLit: Node, _open: Node, e1: Node, _comma: Node, e2: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Instr_noLen(_instrLit: Node, _open: Node, e1: Node, _comma: Node, e2: Node, _close: Node) {
 			semanticsHelper.addInstr("instr");
-			return `instr(${e1.eval()}, ${e2.eval()})`;
+			return `instr(${evalString(e1)}, ${evalString(e2)})`;
 		},
 
-		Instr_len(_instrLit: Node, _open: Node, len: Node, _comma1: Node, e1: Node, _comma2: Node, e2: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Instr_len(_instrLit: Node, _open: Node, len: Node, _comma1: Node, e1: Node, _comma2: Node, e2: Node, _close: Node) {
 			semanticsHelper.addInstr("instr");
-			return `instr(${e1.eval()}, ${e2.eval()}, ${len.eval()})`;
+			return `instr(${evalString(e1)}, ${evalString(e2)}, ${evalString(len)})`;
 		},
 
-		Int(_intLit: Node, _open: Node, num: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Int(_intLit: Node, _open: Node, num: Node, _close: Node) {
 			semanticsHelper.addInstr("int");
-			return `int(${num.eval()})`;
+			return `int(${evalString(num)})`;
 		},
 
 		Joy(lit: Node, open: Node, num: Node, close: Node) {
@@ -957,28 +987,28 @@ ${dataList.join(",\n")}
 		},
 
 		Key_def(lit: Node, defLit: Node, num: Node, comma: Node, repeat: Node, comma2: Node, codes: Node) {
-			return notSupported(lit, defLit, num, comma, repeat, comma2, codes.child(0) ? codes.child(0).asIteration() : codes);
+			return notSupported(lit, defLit, num, comma, repeat, comma2, codes.numChildren > 0 ? codes.child(0).asIteration() : codes);
 		},
 
-		LeftS(_leftLit: Node, _open: Node, pos: Node, _comma: Node, len: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		LeftS(_leftLit: Node, _open: Node, pos: Node, _comma: Node, len: Node, _close: Node) {
 			semanticsHelper.addInstr("left$");
-			return `left$(${pos.eval()}, ${len.eval()})`;
+			return `left$(${evalString(pos)}, ${evalString(len)})`;
 		},
 
-		Len(_lenLit: Node, _open: Node, str: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Len(_lenLit: Node, _open: Node, str: Node, _close: Node) {
 			semanticsHelper.addInstr("len");
-			return `len(${str.eval()})`;
+			return `len(${evalString(str)})`;
 		},
 
 		Let(_letLit: Node, assign: Node) {
-			return `${assign.eval()}`;
+			return evalString(assign);
 		},
 
 		LineInput(_lit: Node, _inputLit: Node, stream: Node, _comma: Node, message: Node, _semi: Node, id: Node) {
 			semanticsHelper.addInstr("lineInput");
-			const streamStr = stream.child(0)?.eval() || "";
+			const streamStr = evalOptionalString(stream.child(0)) || "";
 			const messageString = message.sourceString.replace(/\s*[;,]$/, "") || '""';
-			const identifier = id.eval();
+			const identifier = evalString(id);
 			return `${identifier} = await lineInput(${streamStr}${messageString})`;
 		},
 
@@ -994,28 +1024,28 @@ ${dataList.join(",\n")}
 			return notSupported(lit, stream, comma, x, comma2, y);
 		},
 
-		Log(_logLit: Node, _open: Node, num: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Log(_logLit: Node, _open: Node, num: Node, _close: Node) {
 			semanticsHelper.addInstr("log");
-			return `log(${num.eval()})`;
+			return `log(${evalString(num)})`;
 		},
 
-		Log10(_log10Lit: Node, _open: Node, num: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Log10(_log10Lit: Node, _open: Node, num: Node, _close: Node) {
 			semanticsHelper.addInstr("log10");
-			return `log10(${num.eval()})`;
+			return `log10(${evalString(num)})`;
 		},
 
-		LowerS(_lowerLit: Node, _open: Node, str: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		LowerS(_lowerLit: Node, _open: Node, str: Node, _close: Node) {
 			semanticsHelper.addInstr("lower$");
-			return `lower$(${str.eval()})`;
+			return `lower$(${evalString(str)})`;
 		},
 
 		Mask(lit: Node, num: Node, comma: Node, num2: Node, comma2: Node, num3: Node) {
 			return notSupported(lit, num, comma, num2, comma2, num3);
 		},
 
-		Max(_maxLit: Node, _open: Node, args: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Max(_maxLit: Node, _open: Node, args: Node, _close: Node) {
 			semanticsHelper.addInstr("max");
-			return `max(${evalChildren(args.asIteration().children)})`;
+			return `max(${evalChildren(args.asIteration().children).join(",")})`;
 		},
 
 		Memory(lit: Node, num: Node) {
@@ -1026,25 +1056,25 @@ ${dataList.join(",\n")}
 			return notSupported(lit, file);
 		},
 
-		MidS(_midLit: Node, _open: Node, str: Node, _comma1: Node, start: Node, _comma2: Node, len: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		MidS(_midLit: Node, _open: Node, str: Node, _comma1: Node, start: Node, _comma2: Node, len: Node, _close: Node) {
 			semanticsHelper.addInstr("mid$");
-			return `mid$(${str.eval()}, ${start.eval()}${evalOptionalArg(len)})`;
+			return `mid$(${evalString(str)}, ${evalString(start)}${evalOptionalArg(len)})`;
 		},
 
 		MidSAssign(_midLit: Node, _open: Node, ident: Node, _comma1: Node, start: Node, _comma2: Node, len: Node, _close: Node, _op: Node, newStr: Node) {
 			semanticsHelper.addInstr("mid$Assign");
-			const variableName = ident.eval();
-			return `${variableName} = mid$Assign(${variableName}, ${start.eval()}, ${newStr.eval()}${evalOptionalArg(len)})`;
+			const variableName = evalString(ident);
+			return `${variableName} = mid$Assign(${variableName}, ${evalString(start)}, ${evalString(newStr)}${evalOptionalArg(len)})`;
 		},
 
-		Min(_minLit: Node, _open: Node, args: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Min(_minLit: Node, _open: Node, args: Node, _close: Node) {
 			semanticsHelper.addInstr("min");
-			return `min(${evalChildren(args.asIteration().children)})`;
+			return `min(${evalChildren(args.asIteration().children).join(",")})`;
 		},
 
 		Mode(_modeLit: Node, num: Node) {
 			semanticsHelper.addInstr("mode");
-			return `mode(${num.eval()})`;
+			return `mode(${evalString(num)})`;
 		},
 
 		Move: drawMovePlot,
@@ -1053,14 +1083,14 @@ ${dataList.join(",\n")}
 
 		New: notSupported,
 
-		Next(_nextLit: Node, _variable: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Next(_nextLit: Node, _variable: Node) {
 			// we cannot parse NEXT with multiple variables, if we want to match FOR and NEXT
 			semanticsHelper.addIndent(-2);
 			return `}`;
 		},
 
 		On_numGosub(_onLit: Node, e1: Node, _gosubLit: Node, args: Node) {
-			const index = e1.eval();
+			const index = evalString(e1);
 			const argumentList = args.asIteration().children.map(child => child.sourceString);
 
 			for (let i = 0; i < argumentList.length; i += 1) {
@@ -1111,8 +1141,8 @@ ${dataList.join(",\n")}
 
 		Origin(_originLit: Node, x: Node, _comma: Node, y: Node, _comma2: Node, win: Node,) {
 			semanticsHelper.addInstr("origin");
-			const winStr = win.child(0) ? notSupported(win.child(0)) : "";
-			return `origin(${x.eval()}, ${y.eval()}${winStr})`;
+			const winStr = win.numChildren > 0 ? notSupported(win.child(0)) : "";
+			return `origin(${evalString(x)}, ${evalString(y)}${winStr})`;
 		},
 
 		Out(lit: Node, num: Node, comma: Node, num2: Node) {
@@ -1121,8 +1151,8 @@ ${dataList.join(",\n")}
 
 		Paper(_paperLit: Node, stream: Node, _comma: Node, e: Node) {
 			semanticsHelper.addInstr("paper");
-			const streamStr = stream.child(0)?.eval() || "";
-			return `paper(${streamStr}${e.eval()})`;
+			const streamStr = evalOptionalString(stream.child(0)) || "";
+			return `paper(${streamStr}${evalString(e)})`;
 		},
 
 		Peek(lit: Node, open: Node, num: Node, close: Node) {
@@ -1131,12 +1161,12 @@ ${dataList.join(",\n")}
 
 		Pen(_penLit: Node, stream: Node, _comma: Node, e: Node, _comma2: Node, e2: Node) {
 			semanticsHelper.addInstr("pen");
-			const streamStr = stream.child(0)?.eval() || "";
-			const modeStr = e2.child(0) ? notSupported(e2.child(0)) : "";
-			return `pen(${streamStr}${e.eval()}${modeStr})`;
+			const streamStr = evalOptionalString(stream.child(0)) || "";
+			const modeStr = e2.numChildren > 0 ? notSupported(e2.child(0)) : "";
+			return `pen(${streamStr}${evalString(e)}${modeStr})`;
 		},
 
-		Pi(_piLit: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Pi(_piLit: Node) {
 			semanticsHelper.addInstr("pi");
 			return `pi`;
 		},
@@ -1150,7 +1180,7 @@ ${dataList.join(",\n")}
 		},
 
 		Pos(lit: Node, open: Node, streamLit: Node, num: Node, close: Node) {
-			if (num.eval() !== "0") {
+			if (evalString(num) !== "0") {
 				return notSupported(lit, open, streamLit, num, close) + "0";
 			}
 			semanticsHelper.addInstr("pos");
@@ -1158,28 +1188,28 @@ ${dataList.join(",\n")}
 		},
 
 		PrintArg_strCmp(_cmp: Node, args: Node) {
-			const parameterString = args.children[0].eval();
+			const parameterString = evalString(args.children[0]);
 			return parameterString;
 		},
 
 		PrintArg_using(_printLit: Node, format: Node, _semi: Node, anyArgs: Node) {
 			semanticsHelper.addInstr("using");
-			const formatString = format.eval();
+			const formatString = evalString(format);
 			const argumentList = evalChildren(anyArgs.asIteration().children);
 			const parameterString = argumentList.join(', ');
 			return `using(${formatString}, ${parameterString})`;
 		},
 
-		PrintArg_commaOp(_comma: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		PrintArg_commaOp(_comma: Node) {
 			return `"${CommaOpChar}"`; // Unicode arrow right
 		},
 
 		StreamArg(streamLit: Node, stream: Node) {
-			return notSupported(streamLit, stream) + "";
+			return notSupported(streamLit, stream);
 		},
 
 		Print(_printLit: Node, stream: Node, _comma: Node, args: Node, semi: Node) {
-			const streamStr = stream.child(0)?.eval() || "";
+			const streamStr = evalOptionalString(stream.child(0)) || "";
 			const argumentList = evalChildren(args.asIteration().children);
 			const parameterString = argumentList.join(', ') || "";
 
@@ -1196,7 +1226,7 @@ ${dataList.join(",\n")}
 			return `${printInstr}(${streamStr}${parameterString}${newlineString})`;
 		},
 
-		Rad(_radLit: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Rad(_radLit: Node) {
 			semanticsHelper.setDeg(false);
 			return `/* rad */`; // we assume to check it at compile time
 		},
@@ -1220,9 +1250,9 @@ ${dataList.join(",\n")}
 			return `// ${remain.sourceString}`;
 		},
 
-		Remain(_remainLit: Node, _open: Node, e: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Remain(_remainLit: Node, _open: Node, e: Node, _close: Node) {
 			semanticsHelper.addInstr("remain");
-			return `remain(${e.eval()})`;
+			return `remain(${evalString(e)})`;
 		},
 
 		Renum(lit: Node, num: Node, comma: Node, num2: Node, comma2: Node, num3: Node) {
@@ -1246,35 +1276,35 @@ ${dataList.join(",\n")}
 			return notSupported(lit, labelOrNext);
 		},
 
-		Return(_returnLit: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Return(_returnLit: Node) {
 			return "return";
 		},
 
-		RightS(_rightLit: Node, _open: Node, str: Node, _comma: Node, len: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		RightS(_rightLit: Node, _open: Node, str: Node, _comma: Node, len: Node, _close: Node) {
 			semanticsHelper.addInstr("right$");
-			return `right$(${str.eval()}, ${len.eval()})`;
+			return `right$(${evalString(str)}, ${evalString(len)})`;
 		},
 
-		Rnd(_rndLit: Node, _open: Node, e: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Rnd(_rndLit: Node, _open: Node, e: Node, _close: Node) {
 			semanticsHelper.addInstr("rnd");
-			const arg = e.child(0)?.eval() ?? ""; // we ignore arg, but...
+			const arg = evalOptionalString(e.child(0)) ?? ""; // we ignore arg, but...
 			return `rnd(${arg})`;
 		},
 
-		Round(_roundLit: Node, _open: Node, num: Node, _comma: Node, decimals: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Round(_roundLit: Node, _open: Node, num: Node, _comma: Node, decimals: Node, _close: Node) {
 			const decimalPlaces = evalOptionalArg(decimals);
 			if (decimalPlaces) {
 				semanticsHelper.addInstr("round");
-				return `round(${num.eval()}${decimalPlaces})`;
+				return `round(${evalString(num)}${decimalPlaces})`;
 			}
 			semanticsHelper.addInstr("round1");
-			return `round1(${num.eval()})`;
+			return `round1(${evalString(num)})`;
 			// A better way to avoid rounding errors: https://www.jacklmoore.com/notes/rounding-in-javascript
 		},
 
 		Rsx(_rsxLit: Node, cmd: Node, e: Node) {
 			const cmdString = adaptIdentName(cmd.sourceString).toLowerCase();
-			const rsxArgs: string = e.child(0)?.eval() || "";
+			const rsxArgs: string = evalOptionalString(e.child(0)) || "";
 
 			if (!knownRsx.includes(cmdString)) {
 				return notSupported(_rsxLit, cmd, e);
@@ -1293,7 +1323,7 @@ ${dataList.join(",\n")}
 		},
 
 		RsxAddressOf(_adressOfLit: Node, ident: Node) {
-			const identString = ident.eval().toLowerCase();
+			const identString = evalString(ident).toLowerCase();
 			return `@${identString}`;
 		},
 
@@ -1332,9 +1362,9 @@ ${dataList.join(",\n")}
 			return notSupported(lit, file, comma, type, comma2, num, comma3, num2, comma4, num3);
 		},
 
-		Sgn(_sgnLit: Node, _open: Node, num: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Sgn(_sgnLit: Node, _open: Node, num: Node, _close: Node) {
 			semanticsHelper.addInstr("sgn");
-			return `sgn(${num.eval()})`;
+			return `sgn(${evalString(num)})`;
 		},
 
 		Sin: cosSinTan,
@@ -1343,14 +1373,14 @@ ${dataList.join(",\n")}
 			return notSupported(lit, state, comma, period, comma2, args);
 		},
 
-		SpaceS(_stringLit: Node, _open: Node, num: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		SpaceS(_stringLit: Node, _open: Node, num: Node, _close: Node) {
 			semanticsHelper.addInstr("space$");
-			return `space$(${num.eval()})`;
+			return `space$(${evalString(num)})`;
 		},
 
-		Spc(_lit: Node, _open: Node, num: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Spc(_lit: Node, _open: Node, num: Node, _close: Node) {
 			semanticsHelper.addInstr("spc");
-			return `spc(${num.eval()})`;
+			return `spc(${evalString(num)})`;
 		},
 
 		Speed_ink(lit: Node, inkLit: Node, num: Node, comma: Node, num2: Node) {
@@ -1369,30 +1399,30 @@ ${dataList.join(",\n")}
 			return notSupported(lit, open, num, close) + "0";
 		},
 
-		Sqr(_sqrLit: Node, _open: Node, num: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Sqr(_sqrLit: Node, _open: Node, num: Node, _close: Node) {
 			semanticsHelper.addInstr("sqr");
-			return `sqr(${num.eval()})`;
+			return `sqr(${evalString(num)})`;
 		},
 
-		Stop(_stopLit: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Stop(_stopLit: Node) {
 			semanticsHelper.addInstr("stop");
 			return `return stop()`;
 		},
 
-		StrS(_strLit: Node, _open: Node, num: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		StrS(_strLit: Node, _open: Node, num: Node, _close: Node) {
 			semanticsHelper.addInstr("str$");
-			return `str$(${num.eval()})`;
+			return `str$(${evalString(num)})`;
 		},
 
-		StringS_str(_stringLit: Node, _open: Node, len: Node, _commaLit: Node, chr: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		StringS_str(_stringLit: Node, _open: Node, len: Node, _commaLit: Node, chr: Node, _close: Node) {
 			// Note: we do not use charAt(0) to get just one char
 			semanticsHelper.addInstr("string$Str");
-			return `string$Str(${len.eval()}, ${chr.eval()})`;
+			return `string$Str(${evalString(len)}, ${evalString(chr)})`;
 		},
 
-		StringS_num(_stringLit: Node, _open: Node, len: Node, _commaLit: Node, num: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		StringS_num(_stringLit: Node, _open: Node, len: Node, _commaLit: Node, num: Node, _close: Node) {
 			semanticsHelper.addInstr("string$Num");
-			return `string$Num(${len.eval()}, ${num.eval()})`;
+			return `string$Num(${evalString(len)}, ${evalString(num)})`;
 		},
 
 		Symbol_def(lit: Node, args: Node) {
@@ -1403,14 +1433,14 @@ ${dataList.join(",\n")}
 			return notSupported(lit, afterLit, num);
 		},
 
-		Tab(_lit: Node, _open: Node, num: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
-			return `"${TabOpChar}" + String(${num.eval()})`; // Unicode double arrow right
+		Tab(_lit: Node, _open: Node, num: Node, _close: Node) {
+			return `"${TabOpChar}" + String(${evalString(num)})`; // Unicode double arrow right
 		},
 
 		Tag(lit: Node, stream: Node) {
 			//semanticsHelper.addInstr("tag");
 			semanticsHelper.setTag(true);
-			const streamStr = stream.child(0)?.eval() || "";
+			const streamStr = evalOptionalString(stream.child(0)) || "";
 			if (streamStr) {
 				return notSupported(lit, stream);
 			}
@@ -1421,7 +1451,7 @@ ${dataList.join(",\n")}
 		Tagoff(lit: Node, stream: Node) {
 			//semanticsHelper.addInstr("tagoff");
 			semanticsHelper.setTag(false);
-			const streamStr = stream.child(0)?.eval() || "";
+			const streamStr = evalOptionalString(stream.child(0)) || "";
 			if (streamStr) {
 				return notSupported(lit, stream);
 			}
@@ -1439,7 +1469,7 @@ ${dataList.join(",\n")}
 			return notSupported(lit, open, num, comma, num2, close) + "0";
 		},
 
-		Time(_timeLit: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Time(_timeLit: Node) {
 			semanticsHelper.addInstr("time");
 			return `time()`;
 		},
@@ -1448,19 +1478,19 @@ ${dataList.join(",\n")}
 
 		Tron: notSupported,
 
-		Unt(_lit: Node, _open: Node, num: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Unt(_lit: Node, _open: Node, num: Node, _close: Node) {
 			semanticsHelper.addInstr("unt");
-			return `unt(${num.eval()})`;
+			return `unt(${evalString(num)})`;
 		},
 
-		UpperS(_upperLit: Node, _open: Node, str: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		UpperS(_upperLit: Node, _open: Node, str: Node, _close: Node) {
 			semanticsHelper.addInstr("upper$");
-			return `upper$(${str.eval()})`;
+			return `upper$(${evalString(str)})`;
 		},
 
-		Val(_upperLit: Node, _open: Node, e: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Val(_upperLit: Node, _open: Node, e: Node, _close: Node) {
 			const numPattern = /^"[\\+\\-]?\d*\.?\d+(?:[Ee][\\+\\-]?\d+)?"$/;
-			const numStr = String(e.eval());
+			const numStr = evalString(e);
 
 			if (numPattern.test(numStr)) { // for non-hex/bin number strings we can use this simple version
 				semanticsHelper.addInstr("val1");
@@ -1471,7 +1501,7 @@ ${dataList.join(",\n")}
 		},
 
 		Vpos(lit: Node, open: Node, streamLit: Node, num: Node, close: Node) {
-			if (num.eval() !== "0") {
+			if (evalString(num) !== "0") {
 				return notSupported(lit, open, streamLit, num, close) + "0";
 			}
 			semanticsHelper.addInstr("vpos");
@@ -1482,13 +1512,13 @@ ${dataList.join(",\n")}
 			return notSupported(lit, num, comma, num2, comma2, num3);
 		},
 
-		Wend(_wendLit: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Wend(_wendLit: Node) {
 			semanticsHelper.addIndent(-2);
 			return '}';
 		},
 
 		While(_whileLit: Node, e: Node) {
-			const cond = e.eval();
+			const cond = evalString(e);
 			semanticsHelper.addIndent(2);
 			return `while (${cond}) {`;
 		},
@@ -1510,48 +1540,48 @@ ${dataList.join(",\n")}
 		Write(_printLit: Node, stream: Node, _comma: Node, args: Node) {
 			const writeInst = semanticsHelper.getTag() ? "writeTag" : "write";
 			semanticsHelper.addInstr(writeInst);
-			const streamStr = stream.child(0)?.eval() || "";
+			const streamStr = evalOptionalString(stream.child(0)) || "";
 			const parameterString = evalChildren(args.asIteration().children).join(', ');
 			return `${writeInst}(${streamStr}${parameterString})`;
 		},
 
-		Xpos(_xposLit: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Xpos(_xposLit: Node) {
 			semanticsHelper.addInstr("xpos");
 			return `xpos()`;
 		},
 
-		Ypos(_xposLit: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
+		Ypos(_xposLit: Node) {
 			semanticsHelper.addInstr("ypos");
 			return `ypos()`;
 		},
 
 		Zone(_lit: Node, num: Node) {
 			semanticsHelper.addInstr("zone");
-			return `zone(${num.eval()})`;
+			return `zone(${evalString(num)})`;
 		},
 
 		AndExp_and(a: Node, _op: Node, b: Node) {
-			return `${a.eval()} & ${b.eval()}`;
+			return `${evalString(a)} & ${evalString(b)}`;
 		},
 
 		NotExp_not(_op: Node, e: Node) {
-			return `~(${e.eval()})`;
+			return `~(${evalString(e)})`;
 		},
 
 		OrExp_or(a: Node, _op: Node, b: Node) {
-			return `${a.eval()} | ${b.eval()}`;
+			return `${evalString(a)} | ${evalString(b)}`;
 		},
 
 		XorExp_xor(a: Node, _op: Node, b: Node) {
-			return `${a.eval()} ^ ${b.eval()}`;
+			return `${evalString(a)} ^ ${evalString(b)}`;
 		},
 
 
 		AddExp_minus(a: Node, _op: Node, b: Node) {
-			return `${a.eval()} - ${b.eval()}`;
+			return `${evalString(a)} - ${evalString(b)}`;
 		},
 		AddExp_plus(a: Node, _op: Node, b: Node) {
-			return `${a.eval()} + ${b.eval()}`;
+			return `${evalString(a)} + ${evalString(b)}`;
 		},
 
 		CmpExp_eq(a: Node, _op: Node, b: Node) {
@@ -1574,82 +1604,82 @@ ${dataList.join(",\n")}
 		},
 
 		DivExp_div(a: Node, _op: Node, b: Node) {
-			return `((${a.eval()} / ${b.eval()}) | 0)`;
+			return `((${evalString(a)} / ${evalString(b)}) | 0)`;
 		},
 
 		ExpExp_power(a: Node, _: Node, b: Node) {
-			return `Math.pow(${a.eval()}, ${b.eval()})`;
+			return `Math.pow(${evalString(a)}, ${evalString(b)})`;
 		},
 
 		ModExp_mod(a: Node, _op: Node, b: Node) {
-			return `${a.eval()} % ${b.eval()}`;
+			return `${evalString(a)} % ${evalString(b)}`;
 		},
 
 		MulExp_divide(a: Node, _op: Node, b: Node) {
-			return `${a.eval()} / ${b.eval()}`;
+			return `${evalString(a)} / ${evalString(b)}`;
 		},
 
 		MulExp_times(a: Node, _op: Node, b: Node) {
-			return `${a.eval()} * ${b.eval()}`;
+			return `${evalString(a)} * ${evalString(b)}`;
 		},
 
 		PriExp_neg(_op: Node, e: Node) {
-			return `-${e.eval()}`;
+			return `-${evalString(e)}`;
 		},
-		PriExp_paren(_open: Node, e: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
-			return `(${e.eval()})`;
+		PriExp_paren(_open: Node, e: Node, _close: Node) {
+			return `(${evalString(e)})`;
 		},
 		PriExp_pos(_op: Node, e: Node) {
-			return `+${e.eval()}`;
+			return `+${evalString(e)}`;
 		},
 
 		StrAddExp_plus(a: Node, _op: Node, b: Node) {
-			return `${a.eval()} + ${b.eval()}`;
+			return `${evalString(a)} + ${evalString(b)}`;
 		},
 		StrCmpExp_eq(a: Node, _op: Node, b: Node) {
-			return `-(${a.eval()} === ${b.eval()})`;
+			return `-(${evalString(a)} === ${evalString(b)})`;
 		},
 		StrCmpExp_ge(a: Node, _op: Node, b: Node) {
-			return `-(${a.eval()} >= ${b.eval()})`;
+			return `-(${evalString(a)} >= ${evalString(b)})`;
 		},
 		StrCmpExp_gt(a: Node, _op: Node, b: Node) {
-			return `-(${a.eval()} > ${b.eval()})`;
+			return `-(${evalString(a)} > ${evalString(b)})`;
 		},
 		StrCmpExp_le(a: Node, _op: Node, b: Node) {
-			return `-(${a.eval()} <= ${b.eval()})`;
+			return `-(${evalString(a)} <= ${evalString(b)})`;
 		},
 		StrCmpExp_lt(a: Node, _op: Node, b: Node) {
-			return `-(${a.eval()} < ${b.eval()})`;
+			return `-(${evalString(a)} < ${evalString(b)})`;
 		},
 		StrCmpExp_ne(a: Node, _op: Node, b: Node) {
-			return `-(${a.eval()} !== ${b.eval()})`;
+			return `-(${evalString(a)} !== ${evalString(b)})`;
 		},
 
-		StrPriExp_paren(_open: Node, e: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
-			return `(${e.eval()})`;
+		StrPriExp_paren(_open: Node, e: Node, _close: Node) {
+			return `(${evalString(e)})`;
 		},
 
 		ArrayArgs(args: Node) {
 			return evalChildren(args.asIteration().children).join("][");
 		},
 
-		ArrayIdent(ident: Node, _open: Node, e: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
-			const identName = ident.eval().toLowerCase();
+		ArrayIdent(ident: Node, _open: Node, e: Node, _close: Node) {
+			const identName = evalString(ident).toLowerCase();
 			if (semanticsHelper.isRoutineFunction(identName)) {
-				const argumentsList = e.asIteration().children.map(argument => argument.eval()).join(", ");
+				const argumentsList = e.asIteration().children.map(argument => evalString(argument)).join(", ");
 				return `await ${identName}(${argumentsList})`;
 			}
 			const name = semanticsHelper.getVariable(identName, "A");
-			return `${name}[${e.eval()}]`;
+			return `${name}[${evalString(e)}]`;
 		},
 
 		DimArrayArgs(args: Node) {
 			return evalChildren(args.asIteration().children).join(", ");
 		},
 
-		DimArrayIdent(ident: Node, _open: Node, indices: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
-			const identStr = semanticsHelper.getVariable(ident.eval(), "A");
-			const indicesStr = indices.eval();
+		DimArrayIdent(ident: Node, _open: Node, indices: Node, _close: Node) {
+			const identStr = semanticsHelper.getVariable(evalString(ident), "A");
+			const indicesStr = evalString(indices);
 			const isMultiDimensional = indicesStr.includes(","); // also for expressions containing comma
 			const isStringIdent = identStr.endsWith("$");
 			const valueStr = isStringIdent ? ', ""' : "";
@@ -1662,18 +1692,18 @@ ${dataList.join(",\n")}
 			return `${identStr} = ${instr}(${indicesStr2}${valueStr})`;
 		},
 
-		StrArrayIdent(ident: Node, _open: Node, e: Node, _close: Node) { // eslint-disable-line @typescript-eslint/no-unused-vars
-			const name = semanticsHelper.getVariable(ident.eval(), "A");
-			return `${name}[${e.eval()}]`;
+		StrArrayIdent(ident: Node, _open: Node, e: Node, _close: Node) {
+			const name = semanticsHelper.getVariable(evalString(ident), "A");
+			return `${name}[${evalString(e)}]`;
 		},
 
 		EraseIdent(ident: Node) {
-			const name = semanticsHelper.getVariable(ident.eval(), "A"); // for erase we have arrayvariables but withoutt indices
+			const name = semanticsHelper.getVariable(evalString(ident), "A"); // for erase we have arrayvariables but withoutt indices
 			return name;
 		},
 
 		CondExp(e: Node) {
-			return e.eval().replace(/^-?(\(.*\))$/, '$1'); // remove "-" in top-level condition
+			return evalString(e).replace(/^-?(\(.*\))$/, '$1'); // remove "-" in top-level condition
 		},
 
 		dataUnquoted(data: Node) {
@@ -1707,18 +1737,18 @@ ${dataList.join(",\n")}
 		},
 
 		PlainIdent(ident: Node) {
-			const name = ident.eval();
+			const name = evalString(ident);
 			return semanticsHelper.getVariable(name);
 		},
 
 		StrPlainIdent(ident: Node) {
-			const name = ident.eval();
+			const name = evalString(ident);
 			return semanticsHelper.getVariable(name);
 		},
 
 		ident(ident: Node, suffix: Node) {
 			const name = adaptIdentName(ident.sourceString);
-			const suffixStr = suffix.child(0)?.sourceString;
+			const suffixStr = suffix.numChildren > 0 ? suffix.child(0).sourceString : undefined;
 			if (suffixStr !== undefined) { // real or integer suffix
 				return name + notSupported(suffix);
 			}
@@ -1727,7 +1757,7 @@ ${dataList.join(",\n")}
 
 		fnIdent(fn: Node, _space: Node, ident: Node, suffix: Node) {
 			const name = fn.sourceString + adaptIdentName(ident.sourceString);
-			const suffixStr = suffix.child(0)?.sourceString;
+			const suffixStr = suffix.numChildren > 0 ? suffix.child(0).sourceString : undefined;
 			if (suffixStr !== undefined) { // real or integer suffix
 				return semanticsHelper.getVariable(name) + notSupported(suffix);
 			}
@@ -1758,7 +1788,7 @@ export class Semantics implements ISemantics {
 		this.helper.resetParser();
 	}
 
-	public getUsedLabels(): Record<string, Record<string, UsedLabelEntryType>> {
+	public getUsedLabels(): UsedLabelsType {
 		return this.helper.getUsedLabels();
 	}
 
@@ -1767,7 +1797,7 @@ export class Semantics implements ISemantics {
 	}
 
 	public getSemanticsActionDict(): ActionDict<string> {
-		return this.getSemanticsActions() as ActionDict<string>;
+		return this.getSemanticsActions();
 	}
 
 	public getHelper(): SemanticsHelper {

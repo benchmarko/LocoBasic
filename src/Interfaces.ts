@@ -71,8 +71,10 @@ export type UsedLabelEntryType = {
     count: number
 }
 
+export type UsedLabelsType = Partial<Record<string, Partial<Record<string, UsedLabelEntryType>>>>;
+
 export interface ISemantics {
-    getUsedLabels(): Record<string, Record<string, UsedLabelEntryType>>;
+    getUsedLabels(): UsedLabelsType;
     getHelper(): SemanticsHelperType;
 }
 
@@ -237,7 +239,7 @@ export interface ICore {
     getDatabase(): DatabaseType;
     getExampleMap(): ExampleMapType;
     setExampleMap(exampleMap: ExampleMapType): void;
-    getExample(name: string): ExampleType;
+    getExample(name: string): ExampleType | undefined;
     getSemantics(): ISemantics;
     compileScript(script: string): CompileResultType;
     addIndex: (dir: string, input: Record<string, ExampleType[]> | (() => void)) => void;

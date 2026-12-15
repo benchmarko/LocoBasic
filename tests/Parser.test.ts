@@ -3,6 +3,15 @@ import { describe, it, expect } from 'vitest';
 import { Parser } from '../src/Parser';
 
 describe('Parser Module', () => {
+    const evalString = (node: Node): string => {
+        const evaluate = node.eval as (this: Node) => unknown;
+        const result = evaluate.call(node);
+        if (typeof result !== "string") {
+            throw new TypeError("Expected parser action to return a string");
+        }
+        return result;
+    };
+
     const grammarString = `
         G {
             Exp = AddExp
@@ -16,7 +25,7 @@ describe('Parser Module', () => {
         // Exp: semantic implicitly defined
 
         AddExp_plus(n1: Node, plusLit: Node, n2: Node) {
-            return `${n1.eval()} + ${n2.eval()}`;
+            return `${evalString(n1)} + ${evalString(n2)}`;
         },
         PriExp(n: Node) {
             return n.sourceString;

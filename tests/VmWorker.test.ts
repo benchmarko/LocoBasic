@@ -113,6 +113,8 @@ describe("VmWorker.vm core methods", () => {
         const vm = workerFn(getMockParentPort());
         expect(vm.left$("abcdef", 3)).toBe("abc");
         expect(vm.mid$("abcdef", 2, 3)).toBe("bcd");
+        expect(vm.mid$("abcdef", 0)).toBe("f");
+        expect(vm.mid$("abcdef", 2, -1)).toBe("");
         expect(vm.mid$Assign("abcdef", 2, "XYZ", 2)).toBe("aXYdef");
         expect(vm.right$("abcdef", 2)).toBe("ef");
     });
@@ -192,7 +194,7 @@ describe("VmWorker.vm core methods", () => {
         expect(vm.read()).toBe(2);
     });
 
-    it("rsx calls", async () => {
+    it("rsx calls", () => {
         const mockParentPort = getMockParentPort();
         const vm = workerFn(mockParentPort);
 
@@ -230,6 +232,30 @@ describe("VmWorker.vm core methods", () => {
 
         //expect(vm.rsxRect(1,2,3,4,5));
         //await expect(vm.rsxCall("unknown")).rejects.toThrow();
+    });
+
+    it("RSX geolocation validates and preserves numeric coordinates", async () => {
+        const vm = workerFn(getMockParentPort());
+        const promise = vm.rsxGeolocation("");
+        const resolve = vm._waitResolvedFn;
+        if (!resolve) {
+            throw new Error("Expected geolocation resolver");
+        }
+
+        resolve(JSON.stringify({ latitude: 51.5, longitude: -0.12 }));
+        await expect(promise).resolves.toEqual([51.5, -0.12]);
+    });
+
+    it("RSX geolocation rejects malformed coordinate data", async () => {
+        const vm = workerFn(getMockParentPort());
+        const promise = vm.rsxGeolocation("");
+        const resolve = vm._waitResolvedFn;
+        if (!resolve) {
+            throw new Error("Expected geolocation resolver");
+        }
+
+        resolve(JSON.stringify({ latitude: "51.5", longitude: -0.12 }));
+        await expect(promise).rejects.toThrow("Invalid geolocation response from worker");
     });
 
     it("frame", async () => {

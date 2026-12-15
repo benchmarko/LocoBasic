@@ -1,4 +1,4 @@
-import type { DefinedLabelEntryType, InstrMapType, UsedLabelEntryType, VmInstructionName } from "./Interfaces";
+import type { DefinedLabelEntryType, InstrMapType, UsedLabelsType, VmInstructionName } from "./Interfaces";
 
 interface VariableEntryType {
     count: number;
@@ -6,19 +6,19 @@ interface VariableEntryType {
 }
 
 type VariableScopesEntryType = Record<string, number>;
-export type VariableScopesType = Record<string, VariableScopesEntryType>;
+export type VariableScopesType = Partial<Record<string, VariableScopesEntryType>>;
 
 export class SemanticsHelper {
     private lineIndex = 0;
     private indent = 0;
     private readonly compileMessages: string[] = [];
-    private readonly variables: Record<string, VariableEntryType> = {};
-    private readonly variableScopes: VariableScopesType = {};
+    private readonly variables: Partial<Record<string, VariableEntryType>> = {};
+    private readonly variableScopes: Partial<VariableScopesType> = {};
     private readonly varLetterTypes: Record<string, string> = {};
 
     private currentFunction = "";
     private readonly definedLabels: DefinedLabelEntryType[] = [];
-    private readonly usedLabels: Record<string, Record<string, UsedLabelEntryType>> = {};
+    private readonly usedLabels: UsedLabelsType = {};
     private readonly dataList: (string | number)[] = [];
     private dataIndex = 0;
     private readonly restoreMap: Record<string, number> = {};
@@ -29,10 +29,10 @@ export class SemanticsHelper {
     private syntaxTarget: "loco20" | "loco11" = "loco20";
     private currentRoutineKind: "function" | "sub" | "" = "";
     private currentRoutineName = "";
-    private readonly routineLocals: Record<string, Record<string, boolean>> = {};
-    private readonly routineParameters: Record<string, Record<string, boolean>> = {};
-    private readonly routineShared: Record<string, Record<string, boolean>> = {};
-    private readonly routineFunctions: Record<string, boolean> = {};
+    private readonly routineLocals: Partial<Record<string, Record<string, boolean>>> = {};
+    private readonly routineParameters: Partial<Record<string, Record<string, boolean>>> = {};
+    private readonly routineShared: Partial<Record<string, Record<string, boolean>>> = {};
+    private readonly routineFunctions: Partial<Record<string, boolean>> = {};
     private defContextStatus = ""; // collect | use | ""
     private readonly defContextVars: string[] = [];
 
@@ -102,7 +102,7 @@ export class SemanticsHelper {
     }
 
     public isRoutineFunction(name: string): boolean {
-        return Boolean(this.routineFunctions[name.toLowerCase()]);
+        return this.routineFunctions[name.toLowerCase()] ?? false;
     }
 
     public isRoutineScope(name: string): boolean {
@@ -111,8 +111,8 @@ export class SemanticsHelper {
 
     public addRoutineParameter(name: string): void {
         name = name.toLowerCase();
-        this.routineLocals[this.currentRoutineName][name] = true;
-        this.routineParameters[this.currentRoutineName][name] = true;
+        (this.routineLocals[this.currentRoutineName] ??= {})[name] = true;
+        (this.routineParameters[this.currentRoutineName] ??= {})[name] = true;
         this.createVariableOrCount(name, name.endsWith("$") ? "S" : "", this.currentFunction);
     }
 
@@ -122,12 +122,12 @@ export class SemanticsHelper {
             return;
         }
         name = name.toLowerCase();
-        this.routineShared[this.currentRoutineName][name] = true;
+        (this.routineShared[this.currentRoutineName] ??= {})[name] = true;
         this.createVariableOrCount(name, type || (name.endsWith("$") ? "S" : ""), "");
     }
 
     public getRoutineLocalVariables(name: string): string[] {
-        return Object.keys(this.routineLocals[name] || {}).filter(variableName =>
+        return Object.keys(this.routineLocals[name] ?? {}).filter(variableName =>
             !this.routineParameters[name]?.[variableName] && !this.routineShared[name]?.[variableName]
         );
     }
@@ -179,17 +179,12 @@ export class SemanticsHelper {
     }
 
     public addUsedLabel(label: string, type: string): void {
-        if (!this.usedLabels[type]) {
-            this.usedLabels[type] = {};
-        }
-        const usedLabelsForType = this.usedLabels[type];
-        usedLabelsForType[label] = usedLabelsForType[label] || {
-            count: 0
-        };
-        usedLabelsForType[label].count = (usedLabelsForType[label].count || 0) + 1;
+        const usedLabelsForType = this.usedLabels[type] ?? (this.usedLabels[type] = {});
+        const usedLabel = usedLabelsForType[label] ?? (usedLabelsForType[label] = { count: 0 });
+        usedLabel.count += 1;
     }
 
-    public getUsedLabels(): Record<string, Record<string, UsedLabelEntryType>> {
+    public getUsedLabels(): UsedLabelsType {
         return this.usedLabels;
     }
 
@@ -207,24 +202,22 @@ export class SemanticsHelper {
     }
 
     private createVariableOrCount(name: string, type: string, scope = this.currentFunction) {
-        if (!this.variables[name]) {
+        const variable = this.variables[name];
+        if (!variable) {
             this.variables[name] = {
                 count: 1,
                 type
-            }
+            };
         } else {
-            this.variables[name].count += 1;
-            if (type !== this.variables[name].type) {
-                console.warn(`Var type changed for '${name}': ${this.variables[name].type} => ${type}`);
+            variable.count += 1;
+            if (type !== variable.type) {
+                console.warn(`Var type changed for '${name}': ${variable.type} => ${type}`);
                 this.addCompileMessage(`WARNING: Variable has plain and array type: ${name}`);
-                this.variables[name].type = type;
+                variable.type = type;
             }
         }
 
-        if (!this.variableScopes[name]) {
-            this.variableScopes[name] = {};
-        }
-        const variableScope = this.variableScopes[name];
+        const variableScope = this.variableScopes[name] ?? (this.variableScopes[name] = {});
         variableScope[scope] = (variableScope[scope] || 0) + 1;
     }
 
@@ -253,7 +246,7 @@ export class SemanticsHelper {
                 if (this.routineShared[this.currentRoutineName]?.[name]) {
                     this.createVariableOrCount(name, type, "");
                 } else {
-                    this.routineLocals[this.currentRoutineName][name] = true;
+                    (this.routineLocals[this.currentRoutineName] ??= {})[name] = true;
                     this.createVariableOrCount(name, type, this.currentFunction);
                 }
             } else {
@@ -269,7 +262,7 @@ export class SemanticsHelper {
         return name + (matches ? matches[0] : "");
     }
 
-    public getVariableEntry(name: string): VariableEntryType {
+    public getVariableEntry(name: string): VariableEntryType | undefined {
         return this.variables[name];
     }
 

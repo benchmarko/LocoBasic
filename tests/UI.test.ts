@@ -67,14 +67,17 @@ function mockHtmlElement(tagName: string, type?: string): HTMLElement {
   return element;
 }
 
-(globalThis as any).window = { // eslint-disable-line @typescript-eslint/no-explicit-any
-  document: {
-    getElementById: (elementId: string) => {
-      const tagName = elementTags[elementId];
-      return tagName ? mockHtmlElement(tagName.toUpperCase(), inputTypes[elementId]) : null;
-    }
-  } as Document
-} as Window;
+Object.defineProperty(globalThis, 'window', {
+  configurable: true,
+  value: {
+    document: {
+      getElementById: (elementId: string) => {
+        const tagName = elementTags[elementId];
+        return tagName ? mockHtmlElement(tagName.toUpperCase(), inputTypes[elementId]) : null;
+      }
+    } as Document
+  }
+});
 
 describe('UI Class', () => {
   it('should initialize without throwing', () => {

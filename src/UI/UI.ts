@@ -8,7 +8,7 @@ import { VmMain } from "./VmMain";
 import { VmMessageHandlerCallbacks } from "../VmMessageHandler";
 declare global {
     interface Window {
-        locoVmWorker: NodeWorkerFnType
+        locoVmWorker?: NodeWorkerFnType
     }
 }
 interface UserKeyType {
@@ -107,7 +107,7 @@ export class UI implements IUI {
     private speechSynthesisUtterance?: SpeechSynthesisUtterance;
     private locoVmWorkerName = "";
     private consoleInputKey?: (value: string | null) => void;
-    private geolocationPromiseRejecter?: (value: string) => void;
+    private geolocationPromiseRejecter?: (reason: unknown) => void;
     private readonly htmlElements: ReturnType<typeof initHtmlElements>;
     private openedPopover?: HTMLSpanElement;
     private keyMap: Record<string, string> = {
@@ -128,13 +128,19 @@ export class UI implements IUI {
     };
 
     constructor() {
-        this.fnOnKeyPressHandler = (event: KeyboardEvent) => this.onOutputTextKeydown(event);
-        this.fnOnClickHandler = (event: MouseEvent) => this.onOutputTextClick(event);
-        this.fnOnUserKeyClickHandler = (event: MouseEvent) => this.onUserKeyClick(event);
+        this.fnOnKeyPressHandler = (event: KeyboardEvent) => {
+            this.onOutputTextKeydown(event);
+        };
+        this.fnOnClickHandler = (event: MouseEvent) => {
+            this.onOutputTextClick(event);
+        };
+        this.fnOnUserKeyClickHandler = (event: MouseEvent) => {
+            this.onUserKeyClick(event);
+        };
         this.htmlElements = initHtmlElements();
     }
 
-    private debounce<T extends (...args: unknown[]) => void | Promise<void>>(
+    private debounce<T extends (...args: never[]) => void | Promise<void>>(
         func: T,
         getDelay: (...args: Parameters<T>) => number
     ): (...args: Parameters<T>) => void {
@@ -143,7 +149,13 @@ export class UI implements IUI {
             const delay = getDelay(...args);
             clearTimeout(timeoutId);
             timeoutId = setTimeout(() => {
-                void func(...args);
+                try {
+                    void Promise.resolve(func(...args)).catch((error: unknown) => {
+                        console.error("UI: Debounced handler failed", error);
+                    });
+                } catch (error) {
+                    console.error("UI: Debounced handler failed", error);
+                }
             }, delay);
         };
     }
@@ -176,7 +188,7 @@ export class UI implements IUI {
 
     private cancelGeolocation() {
         if (this.geolocationPromiseRejecter) {
-            this.geolocationPromiseRejecter("ERROR: Geolocation request canceled.");
+            this.geolocationPromiseRejecter(new Error("ERROR: Geolocation request canceled."));
             this.geolocationPromiseRejecter = undefined;
         }
     }
@@ -206,7 +218,7 @@ export class UI implements IUI {
                 if (type === "load") {
                     resolve(key);
                 } else {
-                    reject(key);
+                    reject(new Error(key));
                 }
             };
             script.addEventListener("load", onScriptLoad, false);
@@ -235,7 +247,7 @@ export class UI implements IUI {
         element.scrollTop = element.scrollHeight;
     }
 
-    addOutputText = (str: string, needCls?: boolean, hasGraphics?: boolean) => { // bound this
+    addOutputText = (str: string, needCls?: boolean, hasGraphics?: boolean) => {
         const outputText = this.htmlElements.outputText;
         if (needCls) {
             outputText.innerHTML = str; // how to catch DOM error, e.g. from errors in SVG?
@@ -252,7 +264,7 @@ export class UI implements IUI {
         }
     }
 
-    addOutputToBrowserConsole = (str: string, needCls?: boolean, hasGraphics?: boolean) => { // bound this
+    addOutputToBrowserConsole = (str: string, needCls?: boolean, hasGraphics?: boolean) => {
         if (needCls) {
             console.clear();
         }
@@ -283,7 +295,7 @@ export class UI implements IUI {
             button.textContent = name;
             button.setAttribute("data-key", String(code));
             button.setAttribute("aria-label", name);
-            button.title = `${name} (${code})`;
+            button.title = `${name} (${String(code)})`;
             userKeys.appendChild(button);
         }
         userKeys.hidden = !userKeys.childElementCount;
@@ -295,14 +307,14 @@ export class UI implements IUI {
         userKeys.hidden = true;
     }
 
-    private onSetUiKeys = (codes: number[]): void => { // bound this
+    private onSetUiKeys = (codes: number[]): void => {
         const userKeys = this.htmlElements.userKeys;
         if (codes[0] === 0) {
             userKeys.innerHTML = "";
         } else {
             userKeys.innerHTML += codes.map(code => {
                 const char = code === 32 ? "&nbsp;" : String.fromCharCode(code);
-                return `<button data-key="${code}" title="${char}">${char}</button>`;
+                return `<button data-key="${String(code)}" title="${char}">${char}</button>`;
             }).join("");
         }
     }
@@ -393,8 +405,8 @@ export class UI implements IUI {
     private logVoiceDebugInfo(selectedVoice?: SpeechSynthesisVoice): void {
         const debug = this.getCore().getConfigMap().debug;
         if (debug > 1) {
-            const voicesString = window.speechSynthesis.getVoices().map((v, i) => `${i}: ${v.lang}: ${v.name}`).join("\n ");
-            const msg = `getSpeechSynthesisUtterance: voice=${selectedVoice?.lang}: ${selectedVoice?.name}, voices:\n ${voicesString}`;
+            const voicesString = window.speechSynthesis.getVoices().map((v, i) => `${String(i)}: ${v.lang}: ${v.name}`).join("\n ");
+            const msg = `getSpeechSynthesisUtterance: voice=${String(selectedVoice?.lang)}: ${String(selectedVoice?.name)}, voices:\n ${voicesString}`;
             console.log(msg);
             if (debug >= 16) {
                 this.addOutputText(msg + "\n");
@@ -407,7 +419,7 @@ export class UI implements IUI {
             return this.speechSynthesisUtterance;
         }
 
-        if (!window.speechSynthesis) {
+        if (!("speechSynthesis" in window)) {
             throw new Error("Speech Synthesis API is not supported in this browser.");
         }
 
@@ -438,8 +450,8 @@ export class UI implements IUI {
         return utterance;
     }
 
-    private onGeolocation = async (): Promise<string> => { // bound this
-        if (navigator.geolocation) {
+    private onGeolocation = async (): Promise<string> => {
+        if ("geolocation" in navigator) {
             return new Promise<string>((resolve, reject) => {
                 this.geolocationPromiseRejecter = reject;
                 const positionCallback: PositionCallback = (position) => {
@@ -452,7 +464,7 @@ export class UI implements IUI {
                     this.geolocationPromiseRejecter = undefined;
                 };
                 const rejectCallback = (error: GeolocationPositionError) => {
-                    reject(`ERROR: Geolocation error (${error.code}): ${error.message}`);
+                    reject(new Error(`ERROR: Geolocation error (${String(error.code)}): ${error.message}`));
                     this.geolocationPromiseRejecter = undefined;
                 };
                 const options = {
@@ -463,10 +475,10 @@ export class UI implements IUI {
                 navigator.geolocation.getCurrentPosition(positionCallback, rejectCallback, options);
             });
         }
-        return Promise.reject("ERROR: Geolocation is not supported by this browser.");
+        return Promise.reject(new Error("ERROR: Geolocation is not supported by this browser."));
     }
 
-    private onSpeak = async (text: string, pitch: number): Promise<void> => { // bound this
+    private onSpeak = async (text: string, pitch: number): Promise<void> => {
         const debug = this.getCore().getConfigMap().debug;
         if (debug) {
             console.log("onSpeak: ", text, pitch);
@@ -474,14 +486,16 @@ export class UI implements IUI {
 
         const msg = await this.getSpeechSynthesisUtterance();
         if (this.htmlElements.stopButton.disabled) { // Stop button inactive, program already stopped?
-            return Promise.reject("Speech canceled.");
+            return Promise.reject(new Error("Speech canceled."));
         }
 
         msg.text = text;
         msg.pitch = pitch; // 0 to 2
 
         return new Promise<void>((resolve, reject) => {
-            msg.onend = () => resolve();
+            msg.onend = () => {
+                resolve();
+            };
             msg.onerror = (event) => {
                 reject(new Error(`Speech synthesis: ${event.error}`));
             };
@@ -521,22 +535,22 @@ export class UI implements IUI {
         return hasError;
     }
 
-    private static parseUserKeys(source: string): UserKeyType[] {
+    private static parseUserKeys = (source: string): UserKeyType[] => {
         const keys: UserKeyType[] = [];
         for (const [index, line] of source.split(/\r?\n/).entries()) {
             const declaration = /^\s*(?:\d+\s*)?(?:REM\s+|'\s*)CPCBasic-keys:\s*\[(.*)\]$/i.exec(line);
             if (!declaration) {
                 continue;
-            }
+            };
             const items = declaration[1].split(",");
             if (items.length % 2 !== 0) {
-                console.warn(`CPCBasic-keys at line ${index + 1}: Wrong number of items: ${items.length}`);
+                console.warn(`CPCBasic-keys at line ${String(index + 1)}: Wrong number of items: ${String(items.length)}`);
                 continue;
             }
             for (let i = 0; i < items.length; i += 2) {
                 const [key, value] = [items[i], items[i + 1]];
                 const code = key.startsWith('"') ? key.charCodeAt(1) : Number(key);
-                const text = value.startsWith('"') ? value.slice(1, -1).replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))) : value.length ? String.fromCharCode(Number(value)) : "";
+                const text = value.startsWith('"') ? value.slice(1, -1).replace(/\\u([0-9a-f]{4})/gi, (_match: string, h: string) => String.fromCharCode(parseInt(h, 16))) : value.length ? String.fromCharCode(Number(value)) : "";
                 keys.push({
                     code,
                     text
@@ -586,7 +600,6 @@ export class UI implements IUI {
         this.htmlElements.stopButton.disabled = true;
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     private onExecuteButtonClick = async (_event: Event): Promise<void> => {
         if (this.hasCompiledError()) {
             return;
@@ -603,12 +616,12 @@ export class UI implements IUI {
         }
         if (this.compiledMessages.length) { // compile warning messages?
             const messageString = escapeText(this.compiledMessages.join("\n"));
-            this.addOutputText(`<hr><details><summary>Compile warning messages: ${this.compiledMessages.length}</summary>${messageString}</details>`);
+            this.addOutputText(`<hr><details><summary>Compile warning messages: ${String(this.compiledMessages.length)}</summary>${messageString}</details>`);
         }
         this.afterExecute();
     };
 
-    private onCompiledTextChange = async (): Promise<void> => { // bound this
+    private onCompiledTextChange = async (): Promise<void> => {
         const autoExecute = this.htmlElements.autoExecuteInput.checked;
         const hasError = this.getCompiledCm().getValue().startsWith("ERROR:");
         if ((autoExecute || hasError) && this.runPromise) {
@@ -625,8 +638,7 @@ export class UI implements IUI {
         }
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    private onCompileButtonClick = (_event: Event): void => { // bound this
+    private onCompileButtonClick = (_event: Event): void => {
         const core = this.getCore();
         this.htmlElements.compileButton.disabled = true;
         const input = this.getBasicCm().getValue();
@@ -647,25 +659,24 @@ export class UI implements IUI {
         }, 1);
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    private onEnterButtonClick = (_event: Event): void => { // bound this
+    private onEnterButtonClick = (_event: Event): void => {
         this.putKeys("\r");
         this.clickStartSpeechButton(); // we just did a user interaction
     }
 
-    private onAutoCompileInputChange = (event: Event): void => { // bound this
+    private onAutoCompileInputChange = (event: Event): void => {
         const autoCompileInput = event.target as HTMLInputElement;
 
         this.updateConfigParameter("autoCompile", autoCompileInput.checked);
     }
 
-    private onAutoExecuteInputChange = (event: Event): void => { // bound this
+    private onAutoExecuteInputChange = (event: Event): void => {
         const autoExecuteInput = event.target as HTMLInputElement;
 
         this.updateConfigParameter("autoExecute", autoExecuteInput.checked);
     }
 
-    private onShowOutputInputChange = (event: Event): void => { // bound this
+    private onShowOutputInputChange = (event: Event): void => {
         const showOutputInput = event.target as HTMLInputElement;
         const outputArea = this.htmlElements.outputArea;
         outputArea.hidden = !showOutputInput.checked;
@@ -673,7 +684,7 @@ export class UI implements IUI {
         this.updateConfigParameter("showOutput", showOutputInput.checked);
     }
 
-    private onShowBasicInputChange = (event: Event): void => { // bound this
+    private onShowBasicInputChange = (event: Event): void => {
         const showBasicInput = event.target as HTMLInputElement;
 
         const basicArea = this.htmlElements.basicArea;
@@ -685,7 +696,7 @@ export class UI implements IUI {
         this.updateConfigParameter("showBasic", showBasicInput.checked);
     }
 
-    private onShowCompiledInputChange = (event: Event): void => { // bound this
+    private onShowCompiledInputChange = (event: Event): void => {
         const showCompiledInput = event.target as HTMLInputElement;
 
         const compiledArea = this.htmlElements.compiledArea;
@@ -697,7 +708,7 @@ export class UI implements IUI {
         this.updateConfigParameter("showCompiled", showCompiledInput.checked);
     }
 
-    private onOutputConsoleInputChange = (event: Event): void => { // bound this
+    private onOutputConsoleInputChange = (event: Event): void => {
         const outputConsoleInput = event.target as HTMLInputElement;
         this.updateConfigParameter("outputConsole", outputConsoleInput.checked);
     }
@@ -709,8 +720,7 @@ export class UI implements IUI {
         }
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    private onStopButtonClick = (_event: Event): void => { // bound this
+    private onStopButtonClick = (_event: Event): void => {
         this.cancelSpeech(); // maybe a speech was waiting
         this.cancelGeolocation(); // maybe a geolocation was waiting
         this.clickStartSpeechButton(); // we just did a user interaction
@@ -727,8 +737,7 @@ export class UI implements IUI {
         this.getVmMain().stop();
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    private onPauseButtonClick = (_event: Event): void => { // bound this
+    private onPauseButtonClick = (_event: Event): void => {
         this.cancelSpeech(); // maybe a speech was waiting
         this.clickStartSpeechButton(); // we just did a user interaction
         this.htmlElements.pauseButton.disabled = true;
@@ -736,15 +745,13 @@ export class UI implements IUI {
         this.getVmMain().pause();
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    private onResumeButtonClick = (_event: Event): void => { // bound this
+    private onResumeButtonClick = (_event: Event): void => {
         this.htmlElements.pauseButton.disabled = false;
         this.htmlElements.resumeButton.disabled = true;
         this.getVmMain().resume();
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    private onResetButtonClick = (_event: Event): void => { // bound this
+    private onResetButtonClick = (_event: Event): void => {
         this.cancelSpeech();
         this.cancelGeolocation(); // maybe a geolocation was waiting
         this.clickStartSpeechButton(); // we just did a user interaction
@@ -762,26 +769,23 @@ export class UI implements IUI {
         }
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    private onOutputOptionsButtonClick = (_event: Event): void => { // bound this
+    private onOutputOptionsButtonClick = (_event: Event): void => {
         this.togglePopoverHidden(this.htmlElements.outputOptionsPopover);
 
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    private onConvertButtonClick = (_event: Event): void => { // bound this
+    private onConvertButtonClick = (_event: Event): void => {
         this.togglePopoverHidden(this.htmlElements.convertPopover);
     }
-    private onBasicSearchButtonClick = (): void => { // bound this
+    private onBasicSearchButtonClick = (): void => {
         this.getBasicCm().toggleSearch();
     }
 
-    private onCompiledSearchButtonClick = (): void => { // bound this
+    private onCompiledSearchButtonClick = (): void => {
         this.getCompiledCm().toggleSearch();
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    private onExampleSearchInputInput = async (_event: Event): Promise<void> => { // bound this
+    private onExampleSearchInputInput = async (_event: Event): Promise<void> => {
         const core = this.getCore();
         const config = core.getConfigMap();
         const exampleFilter = this.htmlElements.exampleSearchInput.value.toLowerCase();
@@ -800,7 +804,7 @@ export class UI implements IUI {
         }
     }
 
-    private onExampleSearchInputKeydown = (event: KeyboardEvent) => { // bound this
+    private onExampleSearchInputKeydown = (event: KeyboardEvent) => {
         const exampleSelect = this.htmlElements.exampleSelect;
         if (exampleSelect.value === "") {
             return;
@@ -811,7 +815,7 @@ export class UI implements IUI {
         }
     }
 
-    private onExampleSelectKeydown = (event: KeyboardEvent) => { // bound this
+    private onExampleSelectKeydown = (event: KeyboardEvent) => {
         const exampleSelect = this.htmlElements.exampleSelect;
         if (exampleSelect.value === "") {
             return;
@@ -825,15 +829,13 @@ export class UI implements IUI {
         }
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    private onExampleSearchClearButtonClick = (_event: Event) => { // bound this
+    private onExampleSearchClearButtonClick = (_event: Event) => {
         const exampleSearchInput = this.htmlElements.exampleSearchInput;
         exampleSearchInput.value = '';
         exampleSearchInput.dispatchEvent(new Event("input"));
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    private onFullscreenButtonClick = async (_event: Event) => { // bound this
+    private onFullscreenButtonClick = async (_event: Event) => {
         const outputText = this.htmlElements.outputText;
         const fullscreenchangedHandler = (event: Event) => {
             const target = event.target as HTMLElement;
@@ -846,11 +848,11 @@ export class UI implements IUI {
         await outputText.requestFullscreen.call(outputText); // can we ALLOW_KEYBOARD_INPUT?
     }
 
-    private onFrameInputChange = (event: Event): void => { // bound this
+    private onFrameInputChange = (event: Event): void => {
         const frameInput = event.target as HTMLInputElement;
         const value = Number(frameInput.value);
         this.getVmMain().frameTime(value);
-        this.htmlElements.frameInputLabelNumber.innerText = `${frameInput.value}`;
+        this.htmlElements.frameInputLabelNumber.innerText = frameInput.value;
     }
 
     private static addLabels(input: string) {
@@ -862,7 +864,7 @@ export class UI implements IUI {
 
             if (isNaN(lineNum)) {
                 lineNum = lastLine + 1;
-                lineParts[i] = `${lineNum} ${lineParts[i]}`;
+                lineParts[i] = `${String(lineNum)} ${lineParts[i]}`;
             }
             lastLine = lineNum;
         }
@@ -881,8 +883,7 @@ export class UI implements IUI {
         return lineParts.join("\n");
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    private onLabelAddButtonClick = (_event: Event): void => { // bound this
+    private onLabelAddButtonClick = (_event: Event): void => {
         const input = this.getBasicCm().getValue();
         const output = input ? UI.addLabels(input) : "";
 
@@ -891,8 +892,7 @@ export class UI implements IUI {
         }
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    private onLabelRemoveButtonClick = (_event: Event): void => { // bound this
+    private onLabelRemoveButtonClick = (_event: Event): void => {
         const input = this.getBasicCm().getValue();
 
         const core = this.getCore();
@@ -901,7 +901,7 @@ export class UI implements IUI {
 
         const allUsedLabels: Record<string, boolean> = {};
         for (const type of Object.keys(usedLabels)) {
-            for (const label of Object.keys(usedLabels[type])) {
+            for (const label of Object.keys(usedLabels[type] ?? {})) {
                 allUsedLabels[label] = true;
             }
         }
@@ -913,7 +913,7 @@ export class UI implements IUI {
         }
     }
 
-    private onBasicTextChange = async (): Promise<void> => { // bound this
+    private onBasicTextChange = (): void => {
         this.htmlElements.labelRemoveButton.disabled = true;
         if (this.htmlElements.autoCompileInput.checked) {
             const compileButton = this.htmlElements.compileButton;
@@ -935,7 +935,11 @@ export class UI implements IUI {
         } catch (error) {
             console.error("Load Example", scriptName, error);
         }
-        return example.script || "";
+        return this.getLoadedExampleScript(example);
+    }
+
+    private getLoadedExampleScript(example: ExampleType): string {
+        return example.script ?? "";
     }
 
     private setImplementationSelectOptions(example: ExampleType): void {
@@ -973,7 +977,7 @@ export class UI implements IUI {
         this.getBasicCm().setValue(implementation.script);
     };
 
-    private onExampleSelectChange = async (event: Event): Promise<void> => { // bound this
+    private onExampleSelectChange = async (event: Event): Promise<void> => {
         const exampleSelect = event.target as HTMLSelectElement;
         const exampleName = exampleSelect.value;
 
@@ -1042,7 +1046,7 @@ export class UI implements IUI {
         return databaseItem.exampleMap;
     }
 
-    private onDatabaseSelectChange = async (event: Event): Promise<void> => { // bound this
+    private onDatabaseSelectChange = async (event: Event): Promise<void> => {
         const core = this.getCore();
         const databaseSelect = event.target as HTMLSelectElement;
 
@@ -1052,9 +1056,7 @@ export class UI implements IUI {
 
         const databaseMap = core.getDatabaseMap();
         const databaseItem = databaseMap[database];
-        if (databaseItem) {
-            this.updateConfigParameter("database", database);
-        }
+        this.updateConfigParameter("database", database);
 
         const exampleMap = await this.getExampleMap(databaseItem);
 
@@ -1083,7 +1085,7 @@ export class UI implements IUI {
         }
     }
 
-    private onHelpButtonClick = (): void => { // bound this
+    private onHelpButtonClick = (): void => {
         window.open("https://github.com/benchmarko/LocoBasic/#readme");
     }
 
@@ -1111,7 +1113,7 @@ export class UI implements IUI {
         return name;
     }
 
-    private onExportSvgButtonClick = (): void => { // bound this
+    private onExportSvgButtonClick = (): void => {
         const outputText = this.htmlElements.outputText;
         const svgElements = outputText.getElementsByTagName("svg");
         if (!svgElements.length) {
@@ -1130,7 +1132,7 @@ export class UI implements IUI {
         UI.fnDownloadBlob(svgBlob, filename);
     }
 
-    private onStandaloneButtonClick = async () => { // bound this
+    private onStandaloneButtonClick = async () => {
         const locoVmWorker = await this.getLocoVmWorker();
         const core = this.getCore();
         const compiledScript = this.getCompiledCm().getValue();
@@ -1140,7 +1142,7 @@ export class UI implements IUI {
         const blob = new Blob([output], { type: "text/javascript" });
         const objectURL = window.URL.createObjectURL(blob);
         const win = window.open(objectURL, "Standalone Script", "width=640,height=300,resizable=yes,scrollbars=yes,dependent=yes");
-        if (win && win.focus) {
+        if (win) {
             win.focus();
         }
         window.URL.revokeObjectURL(objectURL);
@@ -1165,7 +1167,7 @@ export class UI implements IUI {
         const key = event.key;
         let putKey = "";
         if (key.length === 1) {
-            if (event.ctrlKey === false) {
+            if (!event.ctrlKey) {
                 putKey = key;
             }
         } else {
@@ -1193,12 +1195,13 @@ export class UI implements IUI {
     private getClickedKey(e: MouseEvent): string | undefined {
         let textNode: Node;
         let offset: number;
-        const docWithCaretPosition = document as Document & {
+        const docWithCaretPosition: {
             caretPositionFromPoint?: (x: number, y: number) => {
                 offsetNode: Node;
                 offset: number;
             } | null;
-        };
+            caretRangeFromPoint?: (x: number, y: number) => Range | null;
+        } = document;
 
         if (docWithCaretPosition.caretPositionFromPoint) {
             const caretPosition = docWithCaretPosition.caretPositionFromPoint(e.clientX, e.clientY);
@@ -1207,9 +1210,9 @@ export class UI implements IUI {
             }
             textNode = caretPosition.offsetNode;
             offset = caretPosition.offset;
-        } else if (document.caretRangeFromPoint) {
+        } else if (docWithCaretPosition.caretRangeFromPoint) {
             // Use WebKit-proprietary fallback method
-            const range = document.caretRangeFromPoint(e.clientX, e.clientY);
+            const range = docWithCaretPosition.caretRangeFromPoint(e.clientX, e.clientY);
             if (!range) {
                 return;
             }
@@ -1257,7 +1260,7 @@ export class UI implements IUI {
             const name = this.fnDecodeUri(match[1]);
             const value = this.fnDecodeUri(match[2]);
 
-            if (value !== null && config[name] !== undefined) {
+            if (Object.prototype.hasOwnProperty.call(config, name)) {
                 args.push(name + "=" + value);
             }
         }
@@ -1267,7 +1270,7 @@ export class UI implements IUI {
     private initializeEditor(
         editorElement: HTMLDivElement,
         language: Extension,
-        changeHandler: () => void,
+        changeHandler: (isProgrammatic: boolean) => void | Promise<void>,
         debounceDelay: number,
         extensions: Extension[] = []
     ): Editor {
@@ -1277,7 +1280,7 @@ export class UI implements IUI {
             extensions,
             lint: extensions.length > 0,
             // Use immediate delay (0ms) for programmatic changes, normal delay for user input
-            onChange: this.debounce(changeHandler as (isProgrammatic: unknown) => void, (isProgrammatic) => isProgrammatic ? 0 : debounceDelay)
+            onChange: this.debounce(changeHandler, (isProgrammatic) => isProgrammatic ? 0 : debounceDelay)
         });
     }
 
@@ -1292,7 +1295,11 @@ export class UI implements IUI {
         if (!window.locoVmWorker) {
             await this.loadScript(this.locoVmWorkerName, "");
         }
-        return window.locoVmWorker;
+        const worker = window.locoVmWorker;
+        if (!worker) {
+            throw new Error(`Failed to load worker script: ${this.locoVmWorkerName}`);
+        }
+        return worker;
     }
 
     public async createWebWorker() {
@@ -1350,7 +1357,7 @@ export class UI implements IUI {
             change: {
                 autoCompileInput: this.onAutoCompileInputChange,
                 autoExecuteInput: this.onAutoExecuteInputChange,
-                                databaseSelect: this.onDatabaseSelectChange,
+                databaseSelect: this.onDatabaseSelectChange,
                 exampleSelect: this.onExampleSelectChange,
                 frameInput: this.onFrameInputChange,
                 implementationSelect: this.onImplementationSelectChange,
@@ -1365,7 +1372,9 @@ export class UI implements IUI {
                 enterButton: this.onEnterButtonClick,
                 executeButton: (event: Event) => {
                     this.htmlElements.outputText.focus();
-                    this.onExecuteButtonClick(event);
+                    void this.onExecuteButtonClick(event).catch((error: unknown) => {
+                        console.error("UI: Failed to execute BASIC program", error);
+                    });
                 },
                 stopButton: this.onStopButtonClick,
                 pauseButton: this.onPauseButtonClick,
@@ -1375,9 +1384,9 @@ export class UI implements IUI {
                 },
                 resetButton: this.onResetButtonClick,
                 convertButton: this.onConvertButtonClick,
-                                basicSearchButton: this.onBasicSearchButtonClick,
-                                                compiledSearchButton: this.onCompiledSearchButtonClick,
-                                exampleSearchClearButton: this.onExampleSearchClearButtonClick,
+                basicSearchButton: this.onBasicSearchButtonClick,
+                compiledSearchButton: this.onCompiledSearchButtonClick,
+                exampleSearchClearButton: this.onExampleSearchClearButtonClick,
                 labelAddButton: this.onLabelAddButtonClick,
                 labelRemoveButton: this.onLabelRemoveButtonClick,
                 helpButton: this.onHelpButtonClick,
@@ -1386,11 +1395,15 @@ export class UI implements IUI {
                 standaloneButton: this.onStandaloneButtonClick
             },
             input: {
-                exampleSearchInput: this.debounce((e) => { this.onExampleSearchInputInput(e as Event); }, () => 400),
+                exampleSearchInput: this.debounce(this.onExampleSearchInputInput, () => 400),
             },
             keydown: {
-                                exampleSearchInput: (e: Event) => this.onExampleSearchInputKeydown(e as KeyboardEvent),
-                exampleSelect: (e: Event) => this.onExampleSelectKeydown(e as KeyboardEvent)
+                exampleSearchInput: (e: Event) => {
+                    this.onExampleSearchInputKeydown(e as KeyboardEvent);
+                },
+                exampleSelect: (e: Event) => {
+                    this.onExampleSelectKeydown(e as KeyboardEvent);
+                }
             },
         };
 

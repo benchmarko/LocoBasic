@@ -7,7 +7,9 @@ export class NodeVmMain {
     private worker?: NodeWorkerType;
 
     constructor(callbacks: VmMessageHandlerCallbacks, createNodeWorker: () => NodeWorkerType) {
-        this.messageHandler = new VmMessageHandler(callbacks, (message: MessageToWorker) => this.postMessage(message));
+        this.messageHandler = new VmMessageHandler(callbacks, (message: MessageToWorker) => {
+            this.postMessage(message);
+        });
         this.createNodeWorker = createNodeWorker;
     }
 
@@ -16,7 +18,9 @@ export class NodeVmMain {
     }
 
     private workerOnMessageHandler = (data: MessageFromWorker): void => {
-        this.messageHandler.handleMessage(data);
+        void this.messageHandler.handleMessage(data).catch((error: unknown) => {
+            console.error("NodeVmMain: Failed to handle worker message", error);
+        });
     };
 
     private getOrCreateWorker(): NodeWorkerType {

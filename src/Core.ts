@@ -63,7 +63,7 @@ export class Core implements ICore {
         this.databaseMap[this.config.database].exampleMap = exampleMap;
     }
 
-    public getExample(name: string): ExampleType {
+    public getExample(name: string): ExampleType | undefined {
         const exampleMap = this.getExampleMap();
         return exampleMap[name];
     }
@@ -108,7 +108,7 @@ export class Core implements ICore {
 
                 const col = offset + 1;
                 semanticsHelper.addCompileMessage(
-                    `WARNING: Not supported: Line ${lineIdx + 1}, col ${col}: Expanding NEXT statement: ${vars}\n`
+                    `WARNING: Not supported: Line ${String(lineIdx + 1)}, col ${String(col)}: Expanding NEXT statement: ${vars}\n`
                 );
                 return vars.split(/\s*,\s*/).map(v => `NEXT ${v}`).join(' : ');
             });
@@ -144,13 +144,13 @@ export class Core implements ICore {
     public addIndex = (dir: string, input: Record<string, ExampleType[]> | (() => void)): void => { // need property function because we need bound "this"
         if (typeof input === "function") {
             input = {
-                [dir]: JSON.parse(Core.fnHereDoc(input).trim())
+                [dir]: JSON.parse(Core.fnHereDoc(input).trim()) as ExampleType[]
             };
         }
 
         const exampleMap: ExampleMapType = {};
         for (const value in input) {
-            const item = input[value] as ExampleType[];
+            const item = input[value];
 
             for (let i = 0; i < item.length; i += 1) {
                 exampleMap[item[i].key] = item[i];
@@ -200,7 +200,7 @@ export class Core implements ICore {
         }
         const found = implementations.find((item) => item.id === requestedId)
             || implementations.find((item) => item.id === defaultId)
-            || implementations[0];
+            || (implementations.length > 0 ? implementations[0] : undefined);
         if (!found) {
             console.warn("addItem: no implementations supplied");
         }
@@ -213,14 +213,12 @@ export class Core implements ICore {
             const nameType = typeof config[name];
 
             let value: ConfigEntryType = valueParts.join("=");
-            if (value !== undefined) {
-                if (nameType === "boolean") {
-                    value = value === "true";
-                } else if (nameType === "number") {
-                    value = Number(value);
-                }
-                config[name] = value;
+            if (nameType === "boolean") {
+                value = value === "true";
+            } else if (nameType === "number") {
+                value = Number(value);
             }
+            config[name] = value;
         }
         return config;
     }

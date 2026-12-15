@@ -33,7 +33,7 @@ describe('Semantics Class', () => {
 
         const getChildNode = (node: Node | undefined): Node => {
             return getMockOhmNode({
-                child(_n: number): Node { // eslint-disable-line @typescript-eslint/no-unused-vars
+                child(_n: number): Node {
                     return node as Node;
                 }
             });
@@ -41,7 +41,7 @@ describe('Semantics Class', () => {
 
         const getChildEvalNode = (value: string | undefined): Node => {
             return getMockOhmNode({
-                child(_n: number): Node { // eslint-disable-line @typescript-eslint/no-unused-vars
+                child(_n: number): Node {
                     return getEvalNode(value);
                 }
             });
@@ -66,11 +66,11 @@ describe('Semantics Class', () => {
             const semantics = new Semantics();
             const actions = semantics.getSemanticsActions();
 
-            expect(actions.Cos).toBeDefined();
-            expect(actions.Draw).toBeDefined();
-            expect(actions.ForNextBlock).toBeDefined();
-            expect(actions.WhileWendBlock).toBeDefined();
-            expect(actions.decimalValue).toBeDefined();
+            expect("Cos" in actions).toBe(true);
+            expect("Draw" in actions).toBe(true);
+            expect("ForNextBlock" in actions).toBe(true);
+            expect("WhileWendBlock" in actions).toBe(true);
+            expect("decimalValue" in actions).toBe(true);
         });
 
         it('should correctly evaluate the "Cos" action', () => {

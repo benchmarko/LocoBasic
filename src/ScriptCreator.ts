@@ -10,8 +10,8 @@ export class ScriptCreator {
     }
 
     // Build dependency map by analyzing vm properties
-    private analyzeDependencies(vmObj: VMObject, regexPrefix: string): Record<string, string[]> {
-        const depMap: Record<string, string[]> = {};
+    private analyzeDependencies(vmObj: VMObject, regexPrefix: string): Partial<Record<string, string[]>> {
+        const depMap: Partial<Record<string, string[]>> = {};
 
         for (const key in vmObj) {
             const deps: string[] = [];
@@ -38,7 +38,7 @@ export class ScriptCreator {
     };
 
     // Calculate transitive closure of dependencies
-    private getTransitiveDeps(usedFunctions: string[], depMap: Record<string, string[]>): Set<string> {
+    private getTransitiveDeps(usedFunctions: string[], depMap: Partial<Record<string, string[]>>): Set<string> {
         const result = new Set<string>(usedFunctions);
         let changed = true;
 
@@ -230,7 +230,7 @@ ${workerFnString}
             postMessage: () => undefined,
         };
         const vmObj = workerFn.workerFn(mockParent);
-        const filteredVM = this.filterVM(vmObj as VMObject, [...usedInstr, "flush", "onMessageHandler"], regexPrefix);
+        const filteredVM = this.filterVM(vmObj, [...usedInstr, "flush", "onMessageHandler"], regexPrefix);
         const workerString = this.generateSource(filteredVM);
 
         const inFrame = this.compiledCodeInFrame(compiledScript, workerString, isTerminal);
