@@ -164,11 +164,19 @@ export type MessageFromWorker = {
     type: 'input';
     prompt: string;
 } | {
-    type: 'inputKeys';
-    keys: string;
-} | {
     type: 'result';
     result: string;
+} | {
+    type: 'error';
+    message: string;
+    code?: number;
+} | {
+    type: 'stopped';
+} | {
+    type: 'syntaxError';
+    lineno: number;
+    colno: number;
+    message: string;
 } | {
     type: 'speak';
     message: string;

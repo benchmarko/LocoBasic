@@ -17178,7 +17178,7 @@
   };
 
   const wordRegex = /\|[A-Za-z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9.]*\$?/g;
-  const basicHover = hoverTooltip((view, pos) => {
+  function getBasicHoverTooltip(view, pos) {
     const line = view.state.doc.lineAt(pos);
     const offset = pos - line.from;
     const before = line.text.slice(0, offset);
@@ -17186,8 +17186,11 @@
     if (quotesBefore % 2 === 1) {
       return null;
     }
-    const withoutStrings = before.replace(/"[^"]*"/g, (m) => " ".repeat(m.length));
-    if (withoutStrings.includes("'") || /(^|[\s:])REM\b/i.test(withoutStrings)) {
+    const withoutStrings = line.text.replace(/"[^"]*"/g, (m) => " ".repeat(m.length));
+    const beforeWithoutStrings = withoutStrings.slice(0, offset);
+    const remMatch = /(^|[\s:])REM\b/i.exec(withoutStrings);
+    const remStart = remMatch ? remMatch.index + remMatch[1].length : -1;
+    if (beforeWithoutStrings.includes("'") || remStart !== -1 && offset >= remStart) {
       return null;
     }
     const words = [...line.text.matchAll(wordRegex)].flatMap((m) => {
@@ -17237,7 +17240,8 @@
       }
     }
     return null;
-  });
+  }
+  const basicHover = hoverTooltip(getBasicHoverTooltip);
   function messagesToDiagnostics(view, compiledScript, messages) {
     const doc = view.state.doc;
     const all = compiledScript.startsWith("ERROR:") ? [compiledScript, ...messages] : messages;
@@ -30672,12 +30676,6 @@
     }
   }
 
-  function isSyntaxErrorResponse(value) {
-    if (typeof value !== "object" || value === null) {
-      return false;
-    }
-    return "lineno" in value && typeof value.lineno === "number" && "colno" in value && typeof value.colno === "number" && "message" in value && typeof value.message === "string";
-  }
   class VmMessageHandler {
     constructor(callbacks, postMessage) {
       this.code = "";
@@ -30739,29 +30737,19 @@ ${" ".repeat(colno - 1) + "^"}`;
           }, 50);
           break;
         }
-        case "result": {
-          let res = data.result || "";
-          if (res.startsWith("{")) {
-            const json = JSON.parse(res);
-            if (!isSyntaxErrorResponse(json)) {
-              throw new Error("Invalid syntax-error response from worker");
-            }
-            const { lineno, colno, message } = json;
-            if (message === "No Error: Parsing successful!") {
-              res = "";
-            } else {
-              res = `Syntax error thrown at: Line ${String(lineno - 2)}, col: ${String(colno)}
-` + VmMessageHandler.describeError(this.code, lineno - 2, colno) + "\n" + message;
-            }
-          } else if (res === "Error: INFO: Program stopped") {
-            res = "";
-          } else {
-            const match1 = res.match(/^Error: (\d+)$/);
-            if (match1) {
-              res += ": " + basicErrors[Number(match1[1])];
-            }
-          }
-          this.onResultResolved(res);
+        case "result":
+          this.onResultResolved(data.result);
+          break;
+        case "error":
+          this.onResultResolved(data.code === void 0 ? data.message : `${data.message}: ${basicErrors[data.code]}`);
+          break;
+        case "stopped":
+          this.onResultResolved("");
+          break;
+        case "syntaxError": {
+          const { lineno, colno, message } = data;
+          this.onResultResolved(`Syntax error thrown at: Line ${String(lineno - 2)}, col: ${String(colno)}
+` + VmMessageHandler.describeError(this.code, lineno - 2, colno) + "\n" + message);
           break;
         }
         case "speak": {
@@ -30848,17 +30836,21 @@ ${" ".repeat(colno - 1) + "^"}`;
     async waitForFinish(timeout) {
       const finishedPromise = this.messageHandler.getFinishedPromise();
       if (finishedPromise) {
-        let timeoutId;
-        const timeoutPromise = new Promise((resolve) => {
-          timeoutId = setTimeout(() => {
+        return new Promise((resolve) => {
+          let settled = false;
+          const timeoutId = setTimeout(() => {
+            settled = true;
             this.reset();
             resolve("timeout");
           }, timeout);
+          void finishedPromise.then((result) => {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timeoutId);
+              resolve(result);
+            }
+          });
         });
-        void finishedPromise.then(() => {
-          clearTimeout(timeoutId);
-        });
-        return Promise.race([finishedPromise, timeoutPromise]);
       }
       return Promise.resolve("Not running");
     }
@@ -31043,19 +31035,22 @@ ${" ".repeat(colno - 1) + "^"}`;
           return;
         }
         this.beforeExecute();
-        const compiledScript = this.getCompiledCm().getValue();
-        const runPromise = this.getVmMain().run(compiledScript);
-        this.runPromise = runPromise;
-        const output = await runPromise;
-        this.runPromise = void 0;
-        if (output) {
-          this.addOutputText(output);
+        try {
+          const compiledScript = this.getCompiledCm().getValue();
+          const runPromise = this.getVmMain().run(compiledScript);
+          this.runPromise = runPromise;
+          const output = await runPromise;
+          if (output) {
+            this.addOutputText(output);
+          }
+          if (this.compiledMessages.length) {
+            const messageString = escapeText(this.compiledMessages.join("\n"));
+            this.addOutputText(`<hr><details><summary>Compile warning messages: ${String(this.compiledMessages.length)}</summary>${messageString}</details>`);
+          }
+        } finally {
+          this.runPromise = void 0;
+          this.afterExecute();
         }
-        if (this.compiledMessages.length) {
-          const messageString = escapeText(this.compiledMessages.join("\n"));
-          this.addOutputText(`<hr><details><summary>Compile warning messages: ${String(this.compiledMessages.length)}</summary>${messageString}</details>`);
-        }
-        this.afterExecute();
       };
       this.onCompiledTextChange = async () => {
         const autoExecute = this.htmlElements.autoExecuteInput.checked;

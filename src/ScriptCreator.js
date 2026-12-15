@@ -129,9 +129,10 @@ export class ScriptCreator {
                             input: ""
                         });
                         break;
-                    case 'inputKeys':
-                        break;
                     case 'result':
+                    case 'error':
+                    case 'stopped':
+                    case 'syntaxError':
                         break;
                     case 'speak':
                         this.onMessageHandler({

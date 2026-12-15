@@ -3328,9 +3328,10 @@ ${initialIndent}}`;
                   input: ""
                 });
                 break;
-              case "inputKeys":
-                break;
               case "result":
+              case "error":
+              case "stopped":
+              case "syntaxError":
                 break;
               case "speak":
                 this.onMessageHandler({
@@ -3590,12 +3591,6 @@ ${workerFnString}
       }
     }
 
-    function isSyntaxErrorResponse(value) {
-      if (typeof value !== "object" || value === null) {
-        return false;
-      }
-      return "lineno" in value && typeof value.lineno === "number" && "colno" in value && typeof value.colno === "number" && "message" in value && typeof value.message === "string";
-    }
     class VmMessageHandler {
       constructor(callbacks, postMessage) {
         this.code = "";
@@ -3657,29 +3652,19 @@ ${" ".repeat(colno - 1) + "^"}`;
             }, 50);
             break;
           }
-          case "result": {
-            let res = data.result || "";
-            if (res.startsWith("{")) {
-              const json = JSON.parse(res);
-              if (!isSyntaxErrorResponse(json)) {
-                throw new Error("Invalid syntax-error response from worker");
-              }
-              const { lineno, colno, message } = json;
-              if (message === "No Error: Parsing successful!") {
-                res = "";
-              } else {
-                res = `Syntax error thrown at: Line ${String(lineno - 2)}, col: ${String(colno)}
-` + VmMessageHandler.describeError(this.code, lineno - 2, colno) + "\n" + message;
-              }
-            } else if (res === "Error: INFO: Program stopped") {
-              res = "";
-            } else {
-              const match1 = res.match(/^Error: (\d+)$/);
-              if (match1) {
-                res += ": " + basicErrors[Number(match1[1])];
-              }
-            }
-            this.onResultResolved(res);
+          case "result":
+            this.onResultResolved(data.result);
+            break;
+          case "error":
+            this.onResultResolved(data.code === void 0 ? data.message : `${data.message}: ${basicErrors[data.code]}`);
+            break;
+          case "stopped":
+            this.onResultResolved("");
+            break;
+          case "syntaxError": {
+            const { lineno, colno, message } = data;
+            this.onResultResolved(`Syntax error thrown at: Line ${String(lineno - 2)}, col: ${String(colno)}
+` + VmMessageHandler.describeError(this.code, lineno - 2, colno) + "\n" + message);
             break;
           }
           case "speak": {

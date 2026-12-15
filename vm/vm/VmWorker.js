@@ -895,10 +895,13 @@ export const workerFn = (parentPort) => {
         const errorEvent = event;
         errorEvent.preventDefault();
         const { lineno, colno, message } = errorEvent;
-        const plainErrorEventObj = { lineno, colno, message };
-        const result = JSON.stringify(plainErrorEventObj);
         vm.remainAll();
-        vm.postMessage({ type: 'result', result });
+        if (message === "No Error: Parsing successful!") { // reported by some engines, not an error
+            vm.postMessage({ type: 'result', result: "" });
+        }
+        else {
+            vm.postMessage({ type: 'syntaxError', lineno, colno, message });
+        }
     };
     const onRun = (code) => {
         vm.resetAll();
@@ -920,18 +923,24 @@ export const workerFn = (parentPort) => {
         };
         const handleError = (err) => {
             vm.remainAll();
-            const result = String(err);
-            if (result.startsWith("Error: INFO:")) {
-                console.log(result.replace("Error: ", ""));
+            const message = String(err);
+            if (message.startsWith("Error: INFO:")) {
+                console.log(message.replace("Error: ", ""));
             }
             else {
-                console.warn(err instanceof Error ? err.stack : result);
+                console.warn(err instanceof Error ? err.stack : message);
             }
             truncateOutput("_output");
             truncateOutput("_graGraphicsPathBuffer");
             truncateOutput("_graGraphicsBuffer");
             vm.flush();
-            vm.postMessage({ type: 'result', result });
+            if (message === "Error: INFO: Program stopped") {
+                vm.postMessage({ type: 'stopped' });
+            }
+            else {
+                const codeMatch = message.match(/^Error: (\d+)$/); // BASIC error number
+                vm.postMessage({ type: 'error', message, code: codeMatch ? Number(codeMatch[1]) : undefined });
+            }
         };
         const promise = fnScript(vm).then((result) => {
             vm.remainAll();

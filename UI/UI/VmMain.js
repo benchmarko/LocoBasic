@@ -68,17 +68,21 @@ export class VmMain {
     async waitForFinish(timeout) {
         const finishedPromise = this.messageHandler.getFinishedPromise();
         if (finishedPromise) {
-            let timeoutId;
-            const timeoutPromise = new Promise((resolve) => {
-                timeoutId = setTimeout(() => {
+            return new Promise((resolve) => {
+                let settled = false;
+                const timeoutId = setTimeout(() => {
+                    settled = true;
                     this.reset();
                     resolve("timeout");
                 }, timeout);
+                void finishedPromise.then((result) => {
+                    if (!settled) {
+                        settled = true;
+                        clearTimeout(timeoutId);
+                        resolve(result);
+                    }
+                });
             });
-            void finishedPromise.then(() => {
-                clearTimeout(timeoutId);
-            });
-            return Promise.race([finishedPromise, timeoutPromise]);
         }
         return Promise.resolve("Not running");
     }
