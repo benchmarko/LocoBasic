@@ -1,24 +1,6 @@
 import type { MessageFromWorker, MessageToWorker } from "./Interfaces";
 import { basicErrors } from "./Constants";
 
-type SyntaxErrorResponse = {
-    lineno: number;
-    colno: number;
-    message: string;
-};
-
-function isSyntaxErrorResponse(value: unknown): value is SyntaxErrorResponse {
-    if (typeof value !== "object" || value === null) {
-        return false;
-    }
-    return "lineno" in value
-        && typeof value.lineno === "number"
-        && "colno" in value
-        && typeof value.colno === "number"
-        && "message" in value
-        && typeof value.message === "string";
-}
-
 export interface VmMessageHandlerCallbacks {
     onFlush(message: string, needCls?: boolean, hasGraphics?: boolean): void;
     onInput(prompt: string): Promise<string | null>;
@@ -98,31 +80,22 @@ export class VmMessageHandler {
                 }, 50); // 50ms delay to allow UI update
                 break;
             }
-            case 'result': {
-                let res = data.result || "";
-
-                if (res.startsWith("{")) {
-                    const json: unknown = JSON.parse(res);
-                    if (!isSyntaxErrorResponse(json)) {
-                        throw new Error("Invalid syntax-error response from worker");
-                    }
-                    const { lineno, colno, message } = json;
-                    if (message === "No Error: Parsing successful!") {
-                        res = "";
-                    } else {
-                        res = `Syntax error thrown at: Line ${String(lineno - 2)}, col: ${String(colno)}\n`
-                            + VmMessageHandler.describeError(this.code, lineno - 2, colno) + "\n"
-                            + message;
-                    }
-                } else if (res === "Error: INFO: Program stopped") {
-                    res = "";
-                } else {
-                    const match1 = res.match(/^Error: (\d+)$/);
-                    if (match1) {
-                        res += ": " + basicErrors[Number(match1[1])];
-                    }
-                }
-                this.onResultResolved(res);
+            case 'result':
+                this.onResultResolved(data.result);
+                break;
+            case 'error':
+                this.onResultResolved(data.code === undefined
+                    ? data.message
+                    : `${data.message}: ${basicErrors[data.code]}`);
+                break;
+            case 'stopped':
+                this.onResultResolved("");
+                break;
+            case 'syntaxError': {
+                const { lineno, colno, message } = data;
+                this.onResultResolved(`Syntax error thrown at: Line ${String(lineno - 2)}, col: ${String(colno)}\n`
+                    + VmMessageHandler.describeError(this.code, lineno - 2, colno) + "\n"
+                    + message);
                 break;
             }
             case 'speak': {

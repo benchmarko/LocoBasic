@@ -116,16 +116,21 @@ describe("NodeVmMain", () => {
 
     it("logs errors while handling worker messages", async () => {
         const { worker, emitMessage } = createWorker();
-        const nodeVmMain = new NodeVmMain(createCallbacks(), () => worker);
+        const callbacks = createCallbacks();
+        const handlerError = new Error("Flush failed");
+        callbacks.onFlush.mockImplementation(() => {
+            throw handlerError;
+        });
+        const nodeVmMain = new NodeVmMain(callbacks, () => worker);
         const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
         const pendingRun = nodeVmMain.run("PRINT 1");
 
-        emitMessage({ type: "result", result: "{" });
+        emitMessage({ type: "flush", message: "output", hasGraphics: false });
         await vi.waitFor(() => {
             expect(errorSpy.mock.calls).toHaveLength(1);
         });
 
-        expect(errorSpy.mock.calls[0][0]).toBe("NodeVmMain: Failed to handle worker message");
+        expect(errorSpy).toHaveBeenCalledWith("NodeVmMain: Failed to handle worker message", handlerError);
         nodeVmMain.reset();
         await expect(pendingRun).resolves.toBe("terminated.");
     });

@@ -521,9 +521,8 @@ describe("VmWorker.vm core methods", () => {
 
             await new Promise(r => setTimeout(r, 50));
 
-            const resultMsg = parentPort._messages.find((m) => m.type === 'result');
-            expect(resultMsg).toBeDefined();
-            expect((resultMsg?.result as string)).toContain('Test error');
+            const errorMsg = parentPort._messages.find((m) => m.type === 'error');
+            expect(errorMsg).toEqual({ type: 'error', message: 'Error: Test error', code: undefined });
         } finally {
             warnSpy.mockRestore();
         }
@@ -543,11 +542,21 @@ describe("VmWorker.vm core methods", () => {
 
             await new Promise(r => setTimeout(r, 50));
 
-            const resultMsg = parentPort._messages.find((m) => m.type === 'result');
-            expect(resultMsg).toBeDefined();
+            expect(parentPort._messages.some((m) => m.type === 'stopped')).toBe(true);
         } finally {
             logSpy.mockRestore();
         }
+    });
+
+    it("onRun reports BASIC error numbers as error codes", async () => {
+        const parentPort = getMockParentPort();
+        workerFn(parentPort);
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+        parentPort._messageHandler({ type: 'run', code: 'throw new Error("11");' });
+        await new Promise(r => setTimeout(r, 50));
+
+        expect(parentPort._messages.find((m) => m.type === 'error')).toEqual({ type: 'error', message: 'Error: 11', code: 11 });
     });
 
     it("resetAll clears all state and timers", () => {

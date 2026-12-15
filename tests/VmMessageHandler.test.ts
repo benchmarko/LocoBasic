@@ -88,23 +88,20 @@ describe("VmMessageHandler", () => {
         const { handler } = createHandler();
         const finished = handler.createFinishedPromise();
 
-        await handler.handleMessage({ type: "result", result: "Error: 11" });
+        await handler.handleMessage({ type: "error", message: "Error: 11", code: 11 });
 
         await expect(finished).resolves.toBe("Error: 11: Division by zero");
         expect(handler.getFinishedPromise()).toBeUndefined();
     });
 
-    it("clears the result for a successful parse and a stopped program", async () => {
+    it("passes through errors without a BASIC code and clears the result for a stopped program", async () => {
         const { handler } = createHandler();
-        const parsed = handler.createFinishedPromise();
-        await handler.handleMessage({
-            type: "result",
-            result: JSON.stringify({ lineno: 1, colno: 1, message: "No Error: Parsing successful!" })
-        });
-        await expect(parsed).resolves.toBe("");
+        const failed = handler.createFinishedPromise();
+        await handler.handleMessage({ type: "error", message: "Error: INFO: Input canceled" });
+        await expect(failed).resolves.toBe("Error: INFO: Input canceled");
 
         const stopped = handler.createFinishedPromise();
-        await handler.handleMessage({ type: "result", result: "Error: INFO: Program stopped" });
+        await handler.handleMessage({ type: "stopped" });
         await expect(stopped).resolves.toBe("");
     });
 
@@ -114,8 +111,10 @@ describe("VmMessageHandler", () => {
         const finished = handler.createFinishedPromise();
 
         await handler.handleMessage({
-            type: "result",
-            result: JSON.stringify({ lineno: 4, colno: 3, message: "Unexpected token" })
+            type: "syntaxError",
+            lineno: 4,
+            colno: 3,
+            message: "Unexpected token"
         });
 
         await expect(finished).resolves.toBe(
@@ -123,13 +122,13 @@ describe("VmMessageHandler", () => {
         );
     });
 
-    it("rejects malformed syntax-error responses", async () => {
+    it("treats JSON-looking output as an ordinary result", async () => {
         const { handler } = createHandler();
+        const finished = handler.createFinishedPromise();
 
-        await expect(handler.handleMessage({
-            type: "result",
-            result: JSON.stringify({ lineno: "4", colno: 3, message: "Unexpected token" })
-        })).rejects.toThrow("Invalid syntax-error response from worker");
+        await handler.handleMessage({ type: "result", result: '{"lineno":4}' });
+
+        await expect(finished).resolves.toBe('{"lineno":4}');
     });
 
     it("logs unknown worker messages", async () => {

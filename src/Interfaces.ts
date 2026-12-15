@@ -40,8 +40,8 @@ export type ConfigType = {
     action: string; // "compile,run"
     autoCompile: boolean;
     autoExecute: boolean;
-    databaseDirs: string, // example base directories (comma separated)
-    database: string, // examples, apps, saved
+    databaseDirs: string; // example base directories (comma separated)
+    database: string; // examples, apps, saved
     debounceCompile: number;
     debounceExecute: number;
     debug: number;
@@ -60,10 +60,10 @@ export type ConfigType = {
 
 // Type definition for a defined label entry (line label)
 export type DefinedLabelEntryType = {
-    label: string,
-    first: number,
-    last: number,
-    dataIndex: number
+    label: string;
+    first: number;
+    last: number;
+    dataIndex: number;
 }
 
 // Type definition for a used label entry (GOSUB, RESTORE)
@@ -228,8 +228,8 @@ export type VmApi = {
 };
 
 export type CompileResultType = {
-    compiledScript: string,
-    messages: string[]
+    compiledScript: string;
+    messages: string[];
 };
 export interface ICore {
     getDefaultConfigMap(): ConfigType;
@@ -250,7 +250,7 @@ export interface ICore {
 
 export type MessageToWorker =
     | { type: 'config'; isTerminal: boolean }
-    | { type: 'continue', result: string }
+    | { type: 'continue'; result: string }
     | { type: 'frameTime', time: number }
     | { type: 'input'; input: string | null }
     | { type: 'pause' }
@@ -260,11 +260,13 @@ export type MessageToWorker =
     | { type: 'stop' };
 
 export type MessageFromWorker =
-    | { type: 'flush'; message: string; hasGraphics: boolean, needCls?: boolean }
+    | { type: 'flush'; message: string; hasGraphics: boolean; needCls?: boolean }
     | { type: 'geolocation' }
     | { type: 'input'; prompt: string }
-    | { type: 'inputKeys'; keys: string }
     | { type: 'result'; result: string }
+    | { type: 'error'; message: string; code?: number }
+    | { type: 'stopped' }
+    | { type: 'syntaxError'; lineno: number; colno: number; message: string }
     | { type: 'speak'; message: string; pitch: number };
 
 export type VMObject = Record<string, unknown>;

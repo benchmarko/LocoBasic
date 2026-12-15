@@ -144,22 +144,27 @@ describe("VmMain", () => {
         expect(worker.terminate).toHaveBeenCalledOnce();
     });
 
-    it("logs malformed worker messages and allows reset to resolve the run", async () => {
+    it("logs errors while handling worker messages and allows reset to resolve the run", async () => {
         stubWindow();
         const { worker, createWebWorker, emitMessage } = createWorker();
-        const vmMain = new VmMain(createCallbacks(), createWebWorker);
+        const callbacks = createCallbacks();
+        const handlerError = new Error("Flush failed");
+        callbacks.onFlush.mockImplementation(() => {
+            throw handlerError;
+        });
+        const vmMain = new VmMain(callbacks, createWebWorker);
         const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
         const run = vmMain.run("PRINT 1");
 
         await vi.waitFor(() => {
             expect(worker.postMessage.mock.calls).toContainEqual([{ type: "run", code: "PRINT 1\n" }]);
         });
-        emitMessage({ type: "result", result: "{" });
+        emitMessage({ type: "flush", message: "output", hasGraphics: false });
         await vi.waitFor(() => {
             expect(errorSpy.mock.calls).toHaveLength(1);
         });
 
-        expect(errorSpy.mock.calls[0][0]).toBe("VmMain: Failed to handle worker message");
+        expect(errorSpy).toHaveBeenCalledWith("VmMain: Failed to handle worker message", handlerError);
         vmMain.reset();
         await expect(run).resolves.toBe("terminated.");
         expect(worker.terminate).toHaveBeenCalledOnce();
