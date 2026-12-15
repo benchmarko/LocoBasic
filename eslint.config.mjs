@@ -72,7 +72,7 @@ export default defineConfig(
     files: ["tests/**/*.ts"],
     languageOptions: {
       parserOptions: {
-        project: "./tsconfig.tests.json"
+        project: "./tests/tsconfig.json"
       }
     },
     rules: typedLintWarnings

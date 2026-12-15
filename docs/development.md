@@ -77,4 +77,4 @@ focused Vitest selectors when appropriate, then the full suite for broad
 language/compiler changes.
 
 `npm run lint` applies type-aware ESLint rules to both `src` and `tests`; test
-files use `tsconfig.tests.json`.
+files use `tests/tsconfig.json`.

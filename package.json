@@ -1,6 +1,6 @@
 {
   "name": "locobasic",
-  "version": "0.6.23",
+  "version": "0.6.24",
   "description": "# LocoBasic - Loco BASIC",
   "type": "commonjs",
   "main": "./dist/locobasic.js",
@@ -23,7 +23,7 @@
     "build:rollup": "rollup -c",
     "build": "npm run build:js && npm run build:rollup && npm run copy:static && node updateVersion.mjs",
     "test": "vitest run",
-    "typecheck:tests": "tsc -p tsconfig.tests.json",
+    "typecheck:tests": "tsc -p tests/tsconfig.json",
     "dev": "vitest",
     "test:coverage": "vitest run --coverage --coverage.reportsDirectory=./tmp/coverage",
     "predeploy": "npm run build",
@@ -55,5 +55,9 @@
     "@codemirror/view": "^6.44.2",
     "codemirror": "^6.0.2",
     "ohm-js": "^17.1.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": true
   }
 }

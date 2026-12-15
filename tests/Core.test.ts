@@ -61,6 +61,23 @@ describe("Core syntax target", () => {
         });
     });
 
+    describe("Core command-line arguments", () => {
+        it("parses values using the default config types and preserves equals signs in strings", () => {
+            const core = createCore("loco20");
+            const config = core.getConfigMap();
+
+            const parsedConfig = core.parseArgs(
+                ["debug=1", "showOutput=false", "input=PRINT=A=B"],
+                config
+            );
+
+            expect(parsedConfig).toBe(config);
+            expect(config.debug).toBe(1);
+            expect(config.showOutput).toBe(false);
+            expect(config.input).toBe("PRINT=A=B");
+        });
+    });
+
     it("reports multi-line IF as invalid Locomotive BASIC syntax", () => {
         const result = createCore("loco11").compileScript(source);
         const message = result.messages.join("\n");

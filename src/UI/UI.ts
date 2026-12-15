@@ -605,20 +605,22 @@ export class UI implements IUI {
             return;
         }
         this.beforeExecute();
-
-        const compiledScript = this.getCompiledCm().getValue(); // Execute the compiled script
-        const runPromise = this.getVmMain().run(compiledScript);
-        this.runPromise = runPromise;
-        const output = await runPromise;
-        this.runPromise = undefined;
-        if (output) { // some remaining output?
-            this.addOutputText(output);
+        try {
+            const compiledScript = this.getCompiledCm().getValue(); // Execute the compiled script
+            const runPromise = this.getVmMain().run(compiledScript);
+            this.runPromise = runPromise;
+            const output = await runPromise;
+            if (output) { // some remaining output?
+                this.addOutputText(output);
+            }
+            if (this.compiledMessages.length) { // compile warning messages?
+                const messageString = escapeText(this.compiledMessages.join("\n"));
+                this.addOutputText(`<hr><details><summary>Compile warning messages: ${String(this.compiledMessages.length)}</summary>${messageString}</details>`);
+            }
+        } finally {
+            this.runPromise = undefined;
+            this.afterExecute();
         }
-        if (this.compiledMessages.length) { // compile warning messages?
-            const messageString = escapeText(this.compiledMessages.join("\n"));
-            this.addOutputText(`<hr><details><summary>Compile warning messages: ${String(this.compiledMessages.length)}</summary>${messageString}</details>`);
-        }
-        this.afterExecute();
     };
 
     private onCompiledTextChange = async (): Promise<void> => {

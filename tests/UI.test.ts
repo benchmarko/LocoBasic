@@ -228,12 +228,50 @@ describe('LocoBasic syntax highlighting', () => {
       throw new Error('LocoBasic mode must initialize tokenizer state');
     }
     const state = mode.startState(4);
+    let position = 0;
+    const matches = (pattern: string | RegExp, char: string) => {
+      return typeof pattern === 'string' ? char === pattern : pattern.test(char);
+    };
     const stream = {
-      eatSpace: () => false,
-      next: () => word[0],
-      eat: () => false,
-      eatWhile: () => true,
-      current: () => word
+      eatSpace: () => {
+        const whitespace = word.slice(position).match(/^\s+/);
+        if (!whitespace) {
+          return false;
+        }
+        position += whitespace[0].length;
+        return true;
+      },
+      next: () => word[position++],
+      eat: (pattern: string | RegExp) => {
+        const char = word[position];
+        if (position < word.length && matches(pattern, char)) {
+          position += 1;
+          return char;
+        }
+        return undefined;
+      },
+      eatWhile: (pattern: string | RegExp) => {
+        const start = position;
+        while (position < word.length && matches(pattern, word[position])) {
+          position += 1;
+        }
+        return position > start;
+      },
+      match: (pattern: string | RegExp) => {
+        const rest = word.slice(position);
+        const matched = typeof pattern === 'string'
+          ? (rest.startsWith(pattern) ? pattern : undefined)
+          : rest.match(pattern)?.[0];
+        if (matched === undefined) {
+          return null;
+        }
+        position += matched.length;
+        return matched;
+      },
+      current: () => word.slice(0, position),
+      skipToEnd: () => {
+        position = word.length;
+      }
     } as unknown as StringStream;
     return mode.token(stream, state);
   }
@@ -260,5 +298,36 @@ describe('LocoBasic syntax highlighting', () => {
   it.each(['functionName', 'subTotal', 'sharedValue', 'setvec'])('keeps %s highlighted as an identifier', (word) => {
     expect(getWordStyle(word)).toBe('variable');
     expect(getWordStyle(word, 'loco11')).toBe('variable');
+  });
+
+  it.each(['.5', '3.14', '&FF', '&X101', '10e2'])('highlights %s as a number', (number) => {
+    expect(getWordStyle(number)).toBe('number');
+  });
+
+  it('highlights operators, punctuation, and string literals', () => {
+    expect(getWordStyle('<=')).toBe('operator');
+    expect(getWordStyle('(')).toBeNull();
+    expect(getWordStyle('"hello"')).toBe('string');
+    expect(getWordStyle(' PRINT')).toBeNull();
+  });
+
+  it('leaves empty input and BASIC separators unstyled', () => {
+    expect(getWordStyle('')).toBeNull();
+    expect(getWordStyle(':')).toBeNull();
+    expect(getWordStyle(';')).toBeNull();
+  });
+
+  it('recognizes comments, shorthand print, FN, and RSX commands', () => {
+    expect(getWordStyle("' comment")).toBe('comment');
+    expect(getWordStyle('rem comment')).toBe('comment');
+    expect(getWordStyle('?')).toBe('keyword');
+    expect(getWordStyle('fnvalue')).toBe('keyword');
+    expect(getWordStyle('|DATE')).toBe('keyword');
+    expect(getWordStyle('|unknown')).toBe('variable');
+  });
+
+  it('exposes a CodeMirror language for the selected syntax', () => {
+    expect(LocoBasicMode.getLanguage()).toBeDefined();
+    expect(LocoBasicMode.getLanguage('loco11')).toBeDefined();
   });
 });

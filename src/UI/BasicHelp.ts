@@ -6,7 +6,7 @@ import { keywordDocs } from "./keywordDocs";
 
 const wordRegex = /\|[A-Za-z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9.]*\$?/g; // RSX commands (|NAME) or keywords/identifiers
 
-export const basicHover = hoverTooltip((view: EditorView, pos: number) => {
+export function getBasicHoverTooltip(view: EditorView, pos: number) {
     const line = view.state.doc.lineAt(pos);
     const offset = pos - line.from;
     const before = line.text.slice(0, offset);
@@ -14,8 +14,11 @@ export const basicHover = hoverTooltip((view: EditorView, pos: number) => {
     if (quotesBefore % 2 === 1) {
         return null; // inside a string
     }
-    const withoutStrings = before.replace(/"[^"]*"/g, (m) => " ".repeat(m.length));
-    if (withoutStrings.includes("'") || /(^|[\s:])REM\b/i.test(withoutStrings)) {
+    const withoutStrings = line.text.replace(/"[^"]*"/g, (m) => " ".repeat(m.length));
+    const beforeWithoutStrings = withoutStrings.slice(0, offset);
+    const remMatch = /(^|[\s:])REM\b/i.exec(withoutStrings);
+    const remStart = remMatch ? remMatch.index + remMatch[1].length : -1;
+    if (beforeWithoutStrings.includes("'") || (remStart !== -1 && offset >= remStart)) {
         return null; // inside a comment (' or REM, also when the pointer is on REM itself or its text)
     }
     const words = [...line.text.matchAll(wordRegex)].flatMap((m) => {
@@ -65,7 +68,9 @@ export const basicHover = hoverTooltip((view: EditorView, pos: number) => {
         }
     }
     return null;
-});
+}
+
+export const basicHover = hoverTooltip(getBasicHoverTooltip);
 
 export function messagesToDiagnostics(view: EditorView, compiledScript: string, messages: string[]): Diagnostic[] {
     const doc = view.state.doc;
